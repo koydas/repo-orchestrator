@@ -11,6 +11,10 @@ All declarations are YAML in `declarations/`, changed by pull request, validated
 | `questions.yaml` | The open owner decisions Q1–Q6 and their effect on the run |
 | `pins.yaml` | Named revision sets |
 
+## Explicit expanded profile
+
+`declarations/expanded/extension.yaml` is an additive child profile of the six files in its parent. It enables the already-declared `orchestrator`, adds `bench`, three relationships, P8 parameters and a separate complete pin set. It cannot replace baseline policies or reuse an incomplete pin set. The merged declaration digest identifies the profile; historical files are not edited. Use `--declarations declarations/expanded --revisions expanded` explicitly. This profile does not add M3 claims.
+
 ## Relationships
 
 ```yaml
@@ -41,6 +45,7 @@ All declarations are YAML in `declarations/`, changed by pull request, validated
 | `json` | P2 | `document`, `mode` (`producer_consumer` with `producer`/`consumer`, or `peer` with `a`/`b`); each side has a `version` and a `keys` locator |
 | `model_tags` | P3 | `consumer` (list of `js_const_string` locators), `provider` (a `yaml_path` locator yielding a list of strings) |
 | `allocation` | P4 | `pool` (a `yaml_path` locator to a list of ranges), `annotation`, `claim_sources` (`repo` + `glob`) |
+| `adl_exports` | P8 (expanded) | `adapter: src/adl.mjs`, `modules`: unique filenames under ADL `scripts/lib/` |
 | `references[]` | P5 | `repo`, `path`, `role: living \| historical` |
 
 ## Locators
@@ -60,7 +65,7 @@ JavaScript is read as text; it is never run.
 
 ## Policy parameters and authorities
 
-`policies.<Pn>.authority` lists artifacts (`repo`, `path`, optional verbatim `quote`) resolved at the pinned revision **before** the policy runs. If one does not resolve, the policy is `cannot_evaluate` for the run (no policy, no finding). `repo: orchestrator` names this repository and is accepted as declared.
+`policies.<Pn>.authority` lists artifacts (`repo`, `path`, optional verbatim `quote`) resolved at the pinned revision **before** the policy runs. If one does not resolve, the policy is `cannot_evaluate` for the run (no policy, no finding). `repo: orchestrator` names this repository; in the historical scope it is accepted as declared (out of scope), whereas the expanded profile resolves its P5 authority at its pinned revision.
 
 P6 also takes `plugin_keys` (the exact value of the two keys of ADR-018), `file_identity` (`undecided`, `exact_file`, `plugin_keys_only`: how to read "the file is identical", Q3), `settings_path`, `skills_dir` and `adopter_table`. P1 takes `provisional_rules` (counting rules whose choice is an open question: `numbered_adr_files: Q2`).
 

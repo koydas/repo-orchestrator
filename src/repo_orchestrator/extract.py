@@ -641,3 +641,163 @@ def github_links(text: str, slug: str) -> list[GithubLink]:
                 GithubLink(m.group("kind"), m.group("ref"), unquote(m.group("path")).rstrip("/"), number, m.group(0))
             )
     return links
+
+
+def js_adl_adapter(text: str) -> tuple[dict[str, Extracted], dict[str, list[Extracted]]]:
+    """Read the explicit Harness Bench adapter shape, never evaluate the dynamic import."""
+    live = mask_comments(text)
+    code = _mask_js_noncode(text)
+    root = r"const mod = \(rel\) => import\(pathToFileURL\(path\.join\(root, 'scripts', 'lib', rel\)\)\.href\);"
+    roots = [m for m in re.finditer(root, live) if code[m.start() :].startswith("const mod")]
+    if len(roots) != 1:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "ADL loader no longer uses the declared scripts/lib path")
+    matches = [
+        m
+        for m in re.finditer(r"const\s+\[([^\]]+)\]\s*=\s*await Promise\.all\(\[([^\]]+)\]\);", live)
+        if code[m.start() :].startswith("const")
+    ]
+    if len(matches) != 1:
+        raise ExtractionError(
+            Cause.LOCATOR_AMBIGUOUS if matches else Cause.LOCATOR_NO_MATCH, "ADL module binding array is not unique"
+        )
+    match = matches[0]
+    names = [x.strip() for x in match[1].split(",")]
+    imports = list(re.finditer(r"mod\('([A-Za-z0-9_]+\.mjs)'\)", match[2]))
+    remainder = re.sub(r"mod\('[A-Za-z0-9_]+\.mjs'\)|[\s,]", "", match[2])
+    if remainder or len(names) != len(imports) or len(set(names)) != len(names):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "ADL module binding array is ambiguous")
+    aliases = {}
+    for name, item in zip(names, imports, strict=True):
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name):
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "unsupported ADL module binding")
+        line = _line_at(text, match.start(2) + item.start())
+        aliases[name] = Extracted(item[1], text.splitlines()[line - 1], line, line, _ext("js_adl_adapter"))
+    start, end, _ = _literal(text, r"export async function loadAdl\(", r"loaded\s*=\s*\{")
+    if code[start] != "{":
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "ADL adapter object is not live code")
+    entries, _ = _top_level_entries(text, start)
+    uses: dict[str, list[Extracted]] = {name: [] for name in names}
+    seen = set()
+    for entry in entries:
+        key, value = _entry_key_value(entry)
+        if key in seen:
+            raise ExtractionError(Cause.LOCATOR_AMBIGUOUS, f"duplicate ADL adapter field {key!r}")
+        seen.add(key)
+        if (key, value) in (("root", "root"), ("revision", "adlRevision(root)")):
+            continue
+        member = re.fullmatch(r"([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)", value)
+        if not member or member[1] not in uses:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"unsupported ADL adapter field {key!r}")
+        rows = list(
+            re.finditer(rf"^[ \t]*{re.escape(key)}[ \t]*:[ \t]*{re.escape(value)}[ \t]*,?[ \t]*$", live, re.MULTILINE)
+        )
+        rows = [row for row in rows if start < row.start() < end and key in code[row.start() : row.end()]]
+        if len(rows) != 1:
+            raise ExtractionError(Cause.LOCATOR_AMBIGUOUS, f"ADL adapter field {key!r} is not unique")
+        line = _line_at(text, rows[0].start() + len(rows[0][0]) - len(rows[0][0].lstrip()))
+        uses[member[1]].append(Extracted(member[2], text.splitlines()[line - 1], line, line, _ext("js_adl_adapter")))
+    return aliases, uses
+
+
+def js_direct_exports(text: str) -> dict[str, Extracted]:
+    """Only direct named ESM declarations. Alternate export shapes are undecidable, not absent."""
+    live = _mask_js_noncode(text)
+    exports = {}
+    original_lines = text.splitlines()
+    offset = 0
+    for line, raw in enumerate(live.splitlines(keepends=True), start=1):
+        body = raw.rstrip("\r\n")
+        tokens = list(re.finditer(r"(?<![\w$.])export\b", body))
+        if tokens:
+            if len(tokens) != 1 or tokens[0].start() != 0:
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"non-canonical export at line {line}")
+            match = re.match(
+                r"^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)(?![\w$])", body
+            )
+            if not match or match[1] in exports:
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"unsupported or duplicate export at line {line}")
+            if re.match(r"^export\s+(?:const|let|var)\b", body):
+                _require_single_js_binding(live, offset + match.end())
+            exports[match[1]] = Extracted(match[1], original_lines[line - 1], line, line, _ext("js_direct_exports"))
+        offset += len(raw)
+    if not exports:
+        raise ExtractionError(Cause.LOCATOR_NO_MATCH, "no direct named export declarations")
+    return exports
+
+
+def _require_single_js_binding(text: str, offset: int) -> None:
+    """Reject multiple variable declarators rather than incorrectly reporting one absent."""
+    i = offset
+    while i < len(text):
+        char = text[i]
+        if char in _PAIRS:
+            i = _skip_balanced(text, i)
+            continue
+        if char == ";":
+            return
+        if char == ",":
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "multiple exported variable declarators")
+        if char == "\n" and re.match(r"\s*export\b", text[i:]):
+            break
+        i += 1
+    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "exported variable declaration must end with a semicolon")
+
+
+def _mask_js_noncode(text: str) -> str:
+    """Preserve offsets while masking comments, literal examples and ordinary regex literals.
+
+    This is a narrow scanner for the declared ESM files, not a JavaScript parser. A literal
+    that cannot be scanned raises an extraction error rather than certifying a missing export.
+    """
+    chars = list(text)
+    i = 0
+    previous = ""
+    identifier = re.compile(r"[A-Za-z_$][\w$]*")
+    while i < len(text):
+        ch = text[i]
+        end = _skip_trivia(text, i) if ch == "/" else None
+        if end is None and ch in "'\"`":
+            end = _skip_string(text, i)
+            previous = "literal"
+        elif (
+            end is None
+            and ch == "/"
+            and (
+                not previous
+                or previous in ("=", "(", "[", "{", ",", ":", ";", "!", "?", "&", "|", "return", "throw", "case")
+            )
+        ):
+            end = _skip_js_regex(text, i)
+            previous = "literal"
+        if end is not None:
+            for pos in range(i, end):
+                if chars[pos] not in "\r\n":
+                    chars[pos] = " "
+            i = end
+        elif ch.isspace():
+            i += 1
+        elif m := identifier.match(text, i):
+            previous = m[0]
+            i += len(previous)
+        else:
+            previous = ch
+            i += 1
+    return "".join(chars)
+
+
+def _skip_js_regex(text: str, start: int) -> int:
+    in_class = False
+    i = start + 1
+    while i < len(text) and text[i] not in "\r\n":
+        char = text[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char == "[":
+            in_class = True
+        elif char == "]":
+            in_class = False
+        elif char == "/" and not in_class:
+            return i + 1
+        i += 1
+    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "ambiguous or unterminated JavaScript regex literal")

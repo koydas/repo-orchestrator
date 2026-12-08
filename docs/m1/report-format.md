@@ -68,7 +68,7 @@ Decisions: [ADR-0006](../adr/0006-evidence-provenance-uncertainty-and-reproducib
 
 ## Other semantic sections
 
-`summary` (counts by status and severity, incomplete count), `inputs` (revisions with requested ref and pinned SHA, declarations digest, scope, `as_of`, policies), `run_status` (`complete` | `partial`), `coverage` (every declared relationship: `evaluated`, `no_policy`, `not_analyzed`, `outside_scope`, `proposal`, with the reason), `authorities` (each policy authority and whether it verified), `exceptions` (`applied`, `expired`, `authority_unresolved`, `unused`), `superseded`, `open_questions` (each with the outcomes that reference it).
+`summary` (counts by status and severity, incomplete count), `inputs` (revisions with requested ref and pinned SHA, declarations digest, scope, `as_of`, policies), `run_status` (`complete` | `partial`), `coverage` (every declared relationship: `evaluated`, `no_policy`, `not_analyzed`, `outside_scope`, `proposal`, with the reason; `evaluated` means a policy was selected, not that every outcome is consistent or decidable), `authorities` (each policy authority and whether it verified), `exceptions` (`applied`, `expired`, `authority_unresolved`, `unused`), `superseded`, `open_questions` (each with the outcomes that reference it).
 
 ## Run store
 

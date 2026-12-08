@@ -279,11 +279,44 @@ def _questions(data: dict[str, Any]) -> tuple[Question, ...]:
     return tuple(out)
 
 
+def _extend_scope(docs: dict[str, dict[str, Any]], extension: dict[str, Any]) -> None:
+    """An explicit child scope adds declarations without rewriting the historical profile."""
+    where = "extension.yaml"
+    enabled = field_of(extension, "enable", list, where)
+    if not all(isinstance(rid, str) for rid in enabled) or len(set(enabled)) != len(enabled):
+        raise ConfigError(f"{where}: enable must contain unique repository ids")
+    repos = field_of(docs["repositories"], "repositories", list, "repositories.yaml")
+    for rid in enabled:
+        matches = [r for r in repos if r["id"] == rid and r.get("analyzed") is False]
+        if len(matches) != 1:
+            raise ConfigError(f"{where}: enable must name an out-of-scope repository: {rid!r}")
+        matches[0].update(analyzed=True, scope="primary", note="Explicitly enabled in the expanded scope")
+    repos.extend(field_of(extension, "repositories", list, where))
+    docs["relationships"]["relationships"].extend(field_of(extension, "relationships", list, where))
+    policies = field_of(extension, "policies", dict, where)
+    if set(policies) & set(docs["policies"]["policies"]):
+        raise ConfigError(f"{where}: an extension cannot replace a baseline policy")
+    docs["policies"]["policies"].update(policies)
+    # An expanded profile must not accidentally reuse the historical six-repository pin set.
+    docs["pins"]["sets"] = field_of(extension, "sets", dict, where)
+    analyzed = {r.id for r in _repositories(docs["repositories"]) if r.analyzed}
+    pin_sets = _pins(docs["pins"])
+    if not pin_sets:
+        raise ConfigError(f"{where}: at least one complete pin set is required")
+    for name, pins in pin_sets.items():
+        if set(pins.revisions) != analyzed:
+            raise ConfigError(f"{where}: pin set {name!r} must cover exactly the analyzed repositories")
+
+
 def load_declarations(directory: Path) -> Declarations:
+    extension_path = directory / "extension.yaml"
+    base = directory.parent if extension_path.is_file() else directory
     docs = {
-        name: read_yaml(directory / f"{name}.yaml")
+        name: read_yaml(base / f"{name}.yaml")
         for name in ("repositories", "relationships", "policies", "exceptions", "questions", "pins")
     }
+    if extension_path.is_file():
+        _extend_scope(docs, read_yaml(extension_path))
     policies = field_of(docs["policies"], "policies", dict, "policies.yaml")
     decl = Declarations(
         _repositories(docs["repositories"]),

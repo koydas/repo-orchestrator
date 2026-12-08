@@ -127,9 +127,7 @@ def declared_repo_id(engine: Engine, slug: str) -> str:
     for repo in engine.graph.repositories.values():
         if repo.slug.lower() == slug.lower():
             if not repo.analyzed:
-                raise ConfigError(
-                    f"{repo.slug} is declared but outside the analyzed scope (M1-M2 analyze six repositories)"
-                )
+                raise ConfigError(f"{repo.slug} is declared but outside the analyzed scope of the selected profile")
             return repo.id
     declared = sorted(r.slug for r in engine.graph.repositories.values() if r.analyzed)
     raise ConfigError(f"{slug} is not a declared repository (declared: {', '.join(declared)})")

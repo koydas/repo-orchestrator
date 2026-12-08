@@ -31,7 +31,7 @@ from .models import (
     Status,
     cause_class,
 )
-from .policies import REGISTRY
+from .policies import OPTIONAL_REGISTRY, REGISTRY
 from .policies.base import CannotEvaluate, EvalContext, Policy, in_scope
 
 
@@ -105,7 +105,9 @@ def fingerprint(o: Outcome) -> str:
 
 
 class Engine:
-    def __init__(self, declarations: Declarations, policies: Sequence[Policy] = REGISTRY) -> None:
+    def __init__(self, declarations: Declarations, policies: Sequence[Policy] | None = None) -> None:
+        if policies is None:
+            policies = (*REGISTRY, *(p for p in OPTIONAL_REGISTRY if p.meta.id in declarations.policy_params))
         self.decl = declarations
         self.graph = Graph.from_declarations(declarations)
         ids = [p.meta.id for p in policies]

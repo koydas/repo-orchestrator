@@ -54,3 +54,5 @@ A live run records the pull request under `<cache>/<owner>/<name>/pulls/<n>/<hea
 ## GitHub access
 
 Same client as M1, same rules: `GET` only, bounded retries and budget, no write scope. M2 adds two endpoints, `GET /repos/{slug}/pulls/{n}` and `GET /repos/{slug}/pulls/{n}/files?per_page=100&page=k`. On public repositories no token is needed (60 requests per hour); a fine-grained token needs **`contents: read`** and **`pull_requests: read`** on the analyzed repositories, nothing else. No comment, review, status check, label or issue is ever written. The optional live check in CI is a manual `workflow_dispatch` step ([CI](../m1/README.md#ci)).
+
+The opt-in [expanded profile](../m1/expanded-scope.md) can be selected explicitly with `--declarations declarations/expanded --revisions expanded`; it uses the same read-only base/head comparison and gate semantics, including P8 where R12 is touched. The historical M2 fixtures still use the default profile.

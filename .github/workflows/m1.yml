@@ -92,6 +92,14 @@ jobs:
           code=$?
           echo "exit code: $code (1 = complete evaluation with the two documented baseline findings)"
           test "$code" -eq 1
+      - name: Offline expanded scan (explicit eight-repository profile)
+        run: |
+          set +e
+          repo-orchestrator scan --declarations declarations/expanded --revisions expanded --offline \
+            --cache-dir tests/fixtures/expanded --as-of 2026-12-08 --no-store --output-dir "$RUNNER_TEMP/m1-expanded"
+          code=$?
+          echo "exit code: $code (1 = complete evaluation with the existing documentary finding)"
+          test "$code" -eq 1
       - name: Offline PR analysis (CLI smoke test, recorded pull request U1)
         run: |
           python - <<'PY'
