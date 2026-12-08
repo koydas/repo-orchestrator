@@ -1024,14 +1024,15 @@ def js_validated_paths(
     live = mask_comments(text)
     lines = text.splitlines()
     out: dict[str, list[Validated]] = {}
-    queue: list[tuple[str, str | None]] = [(entry, None)]
-    seen: set[tuple[str, str | None]] = set()
+    # (validator, path bound to its value, whether its caller lets null/absence through without calling it)
+    queue: list[tuple[str, str | None, bool]] = [(entry, None, False)]
+    seen: set[tuple[str, str | None, bool]] = set()
     call = re.compile(rf"(?<![\w$.])(?:{re.escape(nullable)}\(\s*({_IDENT})\s*\)|({_IDENT}))\s*\(")
     while queue:
-        name, bound = queue.pop(0)
-        if (name, bound) in seen:
+        name, bound, guarded = queue.pop(0)
+        if (name, bound, guarded) in seen:
             continue
-        seen.add((name, bound))
+        seen.add((name, bound, guarded))
         if len(seen) > 32:
             raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "too many nested validators")
         params, start, end = _function_body(live, name)
@@ -1076,7 +1077,7 @@ def js_validated_paths(
                     continue
                 path = _resolve_path(args[1], scope, where)
                 kind, enum = "object", None
-                queue.append((helper, path))
+                queue.append((helper, path, is_nullable or "??" in args[0]))
             else:
                 if len(args) < 2:
                     raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: {helper} call without a path")
@@ -1093,9 +1094,12 @@ def js_validated_paths(
                     else:
                         raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: accepted values are not a list")
             defaulted = "??" in args[0]
+            # a check on a nested validator's own value runs only past its caller's null guard: it rejects nothing the
+            # guard accepts
+            inherited = guarded and path == bound
             if path != root:
                 out.setdefault(path, []).append(
-                    Validated(path, kind, is_nullable or defaulted, enum, line, lines[line - 1].strip())
+                    Validated(path, kind, is_nullable or defaulted or inherited, enum, line, lines[line - 1].strip())
                 )
             i = after
     if not out:

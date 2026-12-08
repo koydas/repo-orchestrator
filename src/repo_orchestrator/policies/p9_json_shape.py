@@ -296,6 +296,20 @@ def _required_chain(c: Contract, path: str) -> bool:
     return True
 
 
+def _undetermined(
+    ctx: EvalContext,
+    rel: Relationship,
+    subject: str,
+    c: Contract,
+    why: Sequence[str],
+    ev: Sequence[Evidence],
+    loc: list[str],
+) -> Outcome:
+    """Several checks of one path whose control flow is not visible: insufficient evidence, never a pass."""
+    detail = f"{c.consumer_path}: " + "; ".join(why) + " (whether these checks run in sequence is not visible)"
+    return ctx.cannot(rel, subject, CannotEvaluate(Cause.UNSUPPORTED_SYNTAX, detail, tuple(ev)), loc)
+
+
 def _evidence(ctx: EvalContext, art: Any, rows: Sequence[extract.Validated], locator: str) -> list[Evidence]:
     return [
         ctx.text_ev(
@@ -314,19 +328,27 @@ def _consumer(
     cons_loc: str,
     prod_loc: str,
 ) -> Outcome:
+    # A path validated more than once: the extractor does not see whether the checks run in sequence (each must pass) or
+    # in exclusive branches. A restriction every check applies is a break; one only some checks apply is undetermined.
     problems: list[str] = []
+    uncertain: list[str] = []
     for path, rows in validated.items():
-        types = {r.type for r in rows}
-        accepts_null = any(r.nullable for r in rows)
         f = c.fields.get(path)
         if f is None:
             problems.append(f"{path}: validated but not in the contract")
             continue
         want = "enum" if f.type == "enum" else f.type
-        if len(types) != 1 or (types != {want} and not (types == {"string"} and want == "enum")):
-            problems.append(f"{path}: validated as {'/'.join(sorted(types))}, contract says {f.type}")
-        if (not f.required or f.nullable) and not accepts_null:
-            problems.append(f"{path}: rejects {'absence' if not f.required else 'null'}, which the contract allows")
+        if wrong := sorted({r.type for r in rows if r.type != want and not (r.type == "string" and want == "enum")}):
+            problems.append(f"{path}: validated as {'/'.join(wrong)}, contract says {f.type}")
+        if not f.required or f.nullable:
+            allowed = "absence" if not f.required else "null"
+            rejecting = sum(1 for r in rows if not r.nullable)
+            if rejecting == len(rows):
+                problems.append(f"{path}: rejects {allowed}, which the contract allows")
+            elif rejecting:
+                uncertain.append(
+                    f"{path}: {rejecting} of {len(rows)} checks reject {allowed}, which the contract allows"
+                )
     detail = _detail(
         c,
         violations=problems,
@@ -336,7 +358,7 @@ def _consumer(
     comparison = Comparison(
         "subset", sorted(validated), sorted(c.fields), "not_subset" if problems else "subset", detail
     )
-    ev = _evidence(ctx, art, [rows[0] for rows in validated.values()], f"{c.document} validated paths")
+    ev = _evidence(ctx, art, [r for rows in validated.values() for r in rows], f"{c.document} validated paths")
     if problems:
         return ctx.inconsistent(
             rel, "shape:consumer", f"{c.document}: the consumer rejects exports contract v{c.contract_version} allows: " + "; ".join(problems),
@@ -344,6 +366,8 @@ def _consumer(
             fix_sites=[FixSite(c.consumer_repo, c.consumer_path, "accept what the contract allows, or revise the contract with the producer")],
             detail=detail,
         )  # fmt: skip
+    if uncertain:
+        return _undetermined(ctx, rel, "shape:consumer", c, uncertain, ev, [cons_loc, prod_loc])
     return ctx.consistent(
         rel, "shape:consumer",
         f"{c.document}: the consumer validates {len(validated)} path(s), all guaranteed by contract v{c.contract_version}",
@@ -360,7 +384,10 @@ def _enums(
     cons_loc: str,
     prod_loc: str,
 ) -> Outcome:
+    # Every enum check of a path counts (same control-flow caveat as ``_consumer``): a contract value no check accepts is a
+    # break; one that only some checks reject is undetermined; a value every check accepts is accepted.
     narrowed: dict[str, list[str]] = {}
+    uncertain: dict[str, list[str]] = {}
     widened: dict[str, list[str]] = {}
     rows: list[extract.Validated] = []
     for f in c.fields.values():
@@ -369,13 +396,18 @@ def _enums(
         found = [r for r in validated.get(f.path, []) if r.enum is not None]
         if not found:
             continue  # validated as a plain string, or not validated: every contract value is accepted
-        accepted = set(found[0].enum or ())
-        rows.append(found[0])
-        if missing := sorted(set(f.enum) - accepted):
+        sets = [set(r.enum or ()) for r in found]
+        rows += found
+        everywhere, somewhere = set.intersection(*sets), set.union(*sets)
+        if missing := sorted(set(f.enum) - somewhere):
             narrowed[f.path] = missing
-        if extra := sorted(accepted - set(f.enum)):
+        if partly := sorted((set(f.enum) & somewhere) - everywhere):
+            uncertain[f.path] = partly
+        if extra := sorted(everywhere - set(f.enum)):
             widened[f.path] = extra
-    detail = _detail(c, rejected_contract_values=narrowed, accepted_beyond_contract=widened)
+    detail = _detail(
+        c, rejected_contract_values=narrowed, rejected_by_some_checks=uncertain, accepted_beyond_contract=widened
+    )
     enum_paths = sorted(f.path for f in c.fields.values() if f.enum)
     comparison = Comparison(
         "superset", enum_paths, sorted(narrowed), "not_superset" if narrowed else "superset", detail
@@ -388,6 +420,9 @@ def _enums(
             comparison, ev, [cons_loc, prod_loc], affected=[c.consumer_repo], investigate=[cons_loc, prod_loc],
             fix_sites=[FixSite(c.consumer_repo, c.consumer_path, "accept every contract value")], detail=detail,
         )  # fmt: skip
+    if uncertain:
+        listing = "; ".join(f"{p}: {', '.join(v)} rejected by some of its checks" for p, v in sorted(uncertain.items()))
+        return _undetermined(ctx, rel, "shape:enums", c, [listing], ev, [cons_loc, prod_loc])
     return ctx.consistent(
         rel, "shape:enums",
         f"{c.document}: the consumer accepts every value of the {len(enum_paths)} enumerated path(s) of contract v{c.contract_version}",

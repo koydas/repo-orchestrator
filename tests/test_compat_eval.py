@@ -193,6 +193,54 @@ class TestPinnedSnapshot:
         assert all(o.status is Status.CONSISTENT for s, o in p9.items() if s != subject)
         assert all(o.status is Status.CONSISTENT for o in report.result.outcomes if o.policy_id == "P2")
 
+    SEV = "    severity: oneOf(f.severity, `${path}.severity`, SEVERITIES),"
+    HYP = "    hypothesis: nullable(string)(f.hypothesis, `${path}.hypothesis`, 5000),"
+
+    @staticmethod
+    def again(line, extra):
+        """The same path validated a second time, right after its first check (#25 review)."""
+        return replace_text(ADT, LI, line, f"{line}\n    {extra}")
+
+    @pytest.mark.parametrize(
+        ("mutations", "subject", "status", "expected"),
+        [
+            # a later, narrower check of a path is not ignored: the values only some checks reject are undetermined
+            ([again(SEV, "again: oneOf(f.severity, `${path}.severity`, ['critical']),")],
+             "shape:enums", Status.CANNOT_EVALUATE, "findings[].severity: info, warning rejected by some of its checks"),
+            # a value no check accepts is a break, whatever the control flow
+            ([replace_text(ADT, LI, SEVERITIES, "const SEVERITIES = ['warning', 'critical'];"),
+              again(SEV, "again: oneOf(f.severity, `${path}.severity`, ['critical', 'warning']),")],
+             "shape:enums", Status.INCONSISTENT, "findings[].severity: info"),
+            # a later check that rejects null on a path the contract lets be null: undetermined, never a pass
+            ([again(HYP, "again: string(f.hypothesis, `${path}.hypothesis`, 5000),")],
+             "shape:consumer", Status.CANNOT_EVALUATE, "findings[].hypothesis: 1 of 2 checks reject absence"),
+            # repeating the same check changes nothing
+            ([again(SEV, "again: oneOf(f.severity, `${path}.severity`, SEVERITIES),"),
+              again(HYP, "again: nullable(string)(f.hypothesis, `${path}.hypothesis`, 5000),")],
+             "shape:enums", Status.CONSISTENT, "accepts every value"),
+            # a nested validator's own object() check runs past its caller's null guard; without the guard, null breaks
+            ([replace_text(ADT, LI, "lever: nullable(lever)(f.lever", "lever: lever(f.lever")],
+             "shape:consumer", Status.INCONSISTENT, "findings[].lever: rejects"),
+        ],
+    )  # fmt: skip
+    def test_every_check_of_a_repeatedly_validated_path_counts(self, mutations, subject, status, expected):
+        report = scan(PROFILE, *mutations)
+        p9 = {o.subject: o for o in report.result.outcomes if o.policy_id == "P9"}
+        assert p9[subject].status is status and expected in p9[subject].reason
+        assert all(
+            o.status is Status.CONSISTENT for s, o in p9.items() if s not in {subject, "shape:enums", "shape:consumer"}
+        )
+        assert report.semantic["run_status"] == ("partial" if status is Status.CANNOT_EVALUATE else "complete")
+
+    def test_a_guarded_nested_validator_accepts_what_its_guard_accepts(self):
+        report = scan()
+        consumer = next(o for o in report.result.outcomes if o.policy_id == "P9" and o.subject == "shape:consumer")
+        assert consumer.status is Status.CONSISTENT
+        # both checks of findings[].lever are evidence: nullable(lever)(f.lever, …) and lever's own object(v, path)
+        quotes = {(ev.line_start, ev.quote) for ev in consumer.evidence}
+        assert (51, "const l = object(v, path);") in quotes
+        assert (98, "lever: nullable(lever)(f.lever, `${path}.lever`),") in quotes
+
     @pytest.mark.parametrize(
         ("old", "new", "expected"),
         [
