@@ -84,8 +84,8 @@ def test_duplicate_policy_ids_are_refused():
 
 def test_parameters_for_an_unknown_policy_are_refused():
     d = load_decl()
-    with pytest.raises(ConfigError, match="unknown policy 'P9'"):
-        Engine(dataclasses.replace(d, policy_params={**d.policy_params, "P9": {}}))
+    with pytest.raises(ConfigError, match="unknown policy 'P99'"):
+        Engine(dataclasses.replace(d, policy_params={**d.policy_params, "P99": {}}))
 
 
 # ---- fingerprints -------------------------------------------------------------------------------------------------

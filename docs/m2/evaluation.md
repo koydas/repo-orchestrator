@@ -110,6 +110,10 @@ What it does not show.
 
 History. Before that run, the session that implemented M2 had anonymous git reads of the public `koydas` repositories only: `GET api.github.com/repos/koydas/<analyzed repo>/pulls` was refused for it, and attaching the analyzed repositories with credentials was not done (they are read-only inputs, and the task forbids a write path). Real pull requests exist in all six repositories (`git ls-remote 'refs/pull/*/head'`: for example 12 in `ollama-chat`, 4 in `gitops-homelab`, 10 in `koydas`, 20 in `agent-patterns`); the three replays above use real SHAs and real content, with PR metadata derived from git as stated.
 
+## Contract compatibility (#23)
+
+The opt-in profile has its own offline evaluation over the unchanged expanded snapshots: eight committed synthetic PR records (introduced nested break, removed export, async signature, two compatible changes, consumer narrowing, two incomplete-evidence cases) plus ad-hoc pre-existing, resolved and undetermined cases and the attestation handoff. Results and cases: [contract compatibility → Evaluation](contract-compatibility.md#evaluation). The cases above are unchanged.
+
 ## Not measured
 
 The request count and the analysis-step wall time of a live run (the numbers are in the run's artifact); a live analysis of a pull request that touches a relationship (the live run covered one that touches none); behaviour on a fork head; a pull request near the 3000-file cap (only the rule is tested).

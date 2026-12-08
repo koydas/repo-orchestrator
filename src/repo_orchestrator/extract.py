@@ -7,6 +7,7 @@ that into ``cannot_evaluate``, never into a pass.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -801,3 +802,485 @@ def _skip_js_regex(text: str, start: int) -> int:
             return i + 1
         i += 1
     raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "ambiguous or unterminated JavaScript regex literal")
+
+
+# --------------------------------------------------------------------------------------------------
+# JavaScript shapes for contract compatibility (#23): nested JSON paths, validator calls, export signatures.
+# Same rule as above: read as text, one documented shape each, anything else is an ExtractionError.
+# --------------------------------------------------------------------------------------------------
+
+_IDENT = r"[A-Za-z_$][\w$]*"
+_PATH_CONST = re.compile(rf"const\s+({_IDENT})\s*=\s*(`[^`]*`|'[^']*')\s*;")
+_ARROW_ANY = re.compile(rf"^(?:\([^()]*\)|{_IDENT})\s*=>")
+_ARROW_OBJECT = re.compile(rf"^(?:\([^()]*\)|{_IDENT})\s*=>\s*\(\s*(?=\{{)")
+
+
+def _split_args(t: str, open_idx: int) -> tuple[list[str], int]:
+    """The top-level, comma-separated parts of the bracket opening at ``open_idx`` (``(``, ``[`` or ``{``)."""
+    end = _skip_balanced(t, open_idx)
+    parts: list[str] = []
+    start = i = open_idx + 1
+    while i < end - 1:
+        c = t[i]
+        if c in "'\"`":
+            i = _skip_string(t, i)
+            continue
+        if c in _PAIRS:
+            i = _skip_balanced(t, i)
+            continue
+        if c == ",":
+            parts.append(t[start:i].strip())
+            start = i + 1
+        i += 1
+    last = t[start : end - 1].strip()
+    if last:
+        parts.append(last)
+    return parts, end
+
+
+def _trailing_map(value: str) -> tuple[str, str] | None:
+    """``<expr>.map(<callback>)`` as the whole expression → (expr, callback); anything else → None."""
+    i = 0
+    while i < len(value):
+        c = value[i]
+        if c in "'\"`":
+            i = _skip_string(value, i)
+            continue
+        if c in _PAIRS:
+            i = _skip_balanced(value, i)
+            continue
+        if value.startswith(".map(", i):
+            parts, end = _split_args(value, i + 4)
+            if end == len(value):
+                if len(parts) != 1:
+                    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "map with more than one argument")
+                return value[:i], parts[0]
+        i += 1
+    return None
+
+
+def _arrow_object(callback: str) -> str | None:
+    """The object literal returned by ``(x, i) => ({ … })``, or None."""
+    m = _ARROW_OBJECT.match(callback)
+    if m is None:
+        return None
+    end = _skip_balanced(callback, m.end())
+    if not re.fullmatch(r"\s*\)\s*", callback[end:]):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "arrow function body is not a single object literal")
+    return callback[m.end() : end]
+
+
+def _named_arrow_object(text: str, name: str) -> str:
+    found = [m for m in re.finditer(rf"^const\s+{re.escape(name)}\s*=\s*", text, re.MULTILINE)]
+    if len(found) != 1:
+        raise ExtractionError(
+            Cause.LOCATOR_NO_MATCH if not found else Cause.LOCATOR_AMBIGUOUS, f"map callback {name!r} is not one const"
+        )
+    rest = text[found[0].end() :]
+    m = _ARROW_OBJECT.match(rest)
+    if m is None:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"map callback {name!r} is not an arrow returning an object")
+    end = _skip_balanced(rest, m.end())
+    # the literal is the whole body only if the declaration ends right after it (an explicit `;`: without one, the next
+    # line may continue the expression)
+    if not re.match(r"\s*\)[ \t]*;", rest[end:]):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"map callback {name!r}: body is not a single object literal")
+    return rest[m.end() : end]
+
+
+def _object_paths(text: str, obj: str, prefix: str, out: dict[str, str], depth: int) -> None:
+    if depth > 8:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "object literal nested too deeply")
+    entries, _ = _top_level_entries(obj, 0)
+    for entry in entries:
+        key, value = _entry_key_value(entry)
+        path = f"{prefix}{key}"
+        if path in out:
+            raise ExtractionError(Cause.LOCATOR_AMBIGUOUS, f"duplicate key {path!r}")
+        if value.startswith("{"):
+            if _skip_balanced(value, 0) != len(value):
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{path}: unsupported object expression")
+            out[path] = "object"
+            _object_paths(text, value, f"{path}.", out, depth + 1)
+            continue
+        mapped = _trailing_map(value)
+        if mapped is None:
+            out[path] = "value"
+            continue
+        _, callback = mapped
+        body = _arrow_object(callback)
+        if body is None and callback in ("String", "Number", "Boolean"):
+            pass  # an array of primitive values
+        elif body is None and re.fullmatch(_IDENT, callback):
+            body = _named_arrow_object(text, callback)  # a const arrow of the file, or unsupported
+        elif body is None and not _ARROW_ANY.match(callback):
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{path}: map callback of an unsupported shape")
+        out[path] = "array"
+        if body is None:  # an array of values (their shape, if any, is not visible)
+            out[f"{path}[]"] = "value"
+            continue
+        out[f"{path}[]"] = "object"
+        _object_paths(text, body, f"{path}[].", out, depth + 1)
+
+
+def _whole_statement(t: str, end: int, closers: str, where: str) -> None:
+    """The literal ending at ``end`` is the whole value: only ``closers`` (e.g. ``)`` of a wrapping call) and an explicit
+    ``;`` may follow. Anything else (an operator, a method call, a line the expression may continue on) changes the value
+    in a way these extractors do not follow: unsupported, never read as the literal."""
+    if not re.match(rf"\s*{re.escape(closers)}[ \t]*;" if closers else r"\s*;", t[end:]):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: the literal is not the whole expression")
+
+
+def js_object_paths(text: str, after: str, literal: str) -> Extracted:
+    """Every nested key path an object literal emits: ``window.runs``, ``findings[]`` (the items of a ``.map`` whose callback
+    returns an object literal, inline or a ``const`` arrow of the same file), ``findings[].evidence[].run_id``. Values are
+    ``object``, ``array`` or ``value`` (any other expression: its type is not inferred). Spread, computed keys or a callback
+    of another shape are unsupported, never skipped."""
+    live = mask_comments(text)
+    open_idx, end, _ = _literal(live, after, literal)
+    _whole_statement(live, end, "", f"object literal {literal!r}")
+    out: dict[str, str] = {}
+    _object_paths(live, live[open_idx:end], "", out, 0)
+    return Extracted(
+        dict(sorted(out.items())),
+        _quote(text[open_idx:end]),
+        _line_at(text, open_idx),
+        _line_at(text, end - 1),
+        _ext("js_object_paths"),
+    )
+
+
+def js_string_array(text: str, name: str) -> Extracted:
+    """``const NAME = ['a', 'b'];``: the strings, in order. Any non-string element is unsupported."""
+    live = mask_comments(text)
+    found = list(re.finditer(rf"^(?:export\s+)?const\s+{re.escape(name)}\s*=\s*(?=\[)", live, re.MULTILINE))
+    if len(found) != 1:
+        raise ExtractionError(
+            Cause.LOCATOR_NO_MATCH if not found else Cause.LOCATOR_AMBIGUOUS, f"const {name} found {len(found)} times"
+        )
+    values = _strings(live, found[0].end(), name)
+    _whole_statement(live, _skip_balanced(live, found[0].end()), "", f"const {name}")
+    line = _line_at(text, found[0].start())
+    return Extracted(values, text.splitlines()[line - 1], line, line, _ext("js_string_array"))
+
+
+def _strings(t: str, open_idx: int, where: str) -> tuple[str, ...]:
+    parts, _ = _split_args(t, open_idx)
+    values = []
+    for part in parts:
+        m = re.fullmatch(r"'([^'\\]*)'|\"([^\"\\]*)\"", part)
+        if m is None:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: not a list of string literals")
+        values.append(m.group(1) if m.group(1) is not None else m.group(2))
+    return tuple(values)
+
+
+@dataclass(frozen=True)
+class Validated:
+    """One validator call of a consumer: the JSON path it checks and what it accepts."""
+
+    path: str
+    type: str
+    nullable: bool  # wrapped in the declared nullable helper, or the subject has a ``??`` default
+    enum: tuple[str, ...] | None
+    line: int
+    quote: str
+
+
+_NUMBER_LITERAL = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def _fallback_accepted(subject: str, kind: str, enum: tuple[str, ...] | None, cap: str | None, where: str) -> bool:
+    """Whether ``subject ?? fallback`` lets null and absence through: only if the check accepts the fallback literal.
+
+    No ``??``: False. A fallback that is not a literal is unsupported (its value is not visible), never assumed accepted.
+    """
+    if "??" not in subject:
+        return False
+    parts = subject.split("??")
+    if len(parts) != 2:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: chained ?? defaults")
+    fallback = parts[1].strip()
+    if fallback in ("null", "undefined"):
+        return False  # the check sees null: the declared nullable helper is the only accepted form
+    if fallback[:1] in "'\"":
+        value = _strings(f"[{fallback}]", 0, where)
+        if len(value) != 1:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: ?? fallback is not one string literal")
+        if kind == "enum":
+            return enum is not None and value[0] in enum
+        if kind != "string":
+            return False
+        return cap is None or not cap.isdigit() or len(value[0]) <= int(cap)
+    if _NUMBER_LITERAL.fullmatch(fallback):
+        return kind == "number"
+    if re.fullmatch(r"\[\s*\]", fallback):
+        return kind == "array"
+    if re.fullmatch(r"\{\s*\}", fallback):
+        return kind == "object"
+    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: ?? fallback {fallback!r} is not a literal")
+
+
+def _function_body(t: str, name: str) -> tuple[list[str], int, int]:
+    found = list(re.finditer(rf"^(?:export\s+)?function\s+{re.escape(name)}\s*(?=\()", t, re.MULTILINE))
+    if len(found) != 1:
+        raise ExtractionError(
+            Cause.LOCATOR_NO_MATCH if not found else Cause.LOCATOR_AMBIGUOUS,
+            f"function {name} found {len(found)} times",
+        )
+    params, after = _split_args(t, found[0].end())
+    brace = t.find("{", after)
+    if brace < 0 or t[after:brace].strip():
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"function {name}: no body")
+    return params, brace, _skip_balanced(t, brace)
+
+
+def _declared_binding(t: str, name: str) -> bool:
+    return re.search(rf"^(?:export\s+)?(?:const|let|var)\s+{re.escape(name)}\s*=", t, re.MULTILINE) is not None
+
+
+def _is_path(expr: str, scope: dict[str, str]) -> bool:
+    try:
+        _resolve_path(expr, scope, "")
+    except ExtractionError:
+        return False
+    return True
+
+
+def _resolve_path(expr: str, scope: dict[str, str], where: str) -> str:
+    expr = expr.strip()
+    if re.fullmatch(_IDENT, expr):
+        if expr not in scope:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: path variable {expr!r} is not resolvable")
+        return scope[expr]
+    m = re.fullmatch(r"'([^'\\]*)'|\"([^\"\\]*)\"|`([^`\\]*)`", expr)
+    if m is None:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: path {expr[:40]!r} is not a literal")
+    raw = next(g for g in m.groups() if g is not None)
+    raw = re.sub(r"\[\$\{" + _IDENT + r"\}\]", "[]", raw)
+
+    def sub(x: re.Match[str]) -> str:
+        if x[1] not in scope:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: template variable {x[1]!r} is not resolvable")
+        return scope[x[1]]
+
+    resolved = re.sub(r"\$\{(" + _IDENT + r")\}", sub, raw)
+    if "${" in resolved or "`" in resolved:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: path {raw!r} is not resolvable")
+    return resolved.lstrip(".")
+
+
+def js_validated_paths(
+    text: str, entry: str, root: str, helpers: dict[str, str], nullable: str
+) -> dict[str, list[Validated]]:
+    """The JSON paths a hand-written validator checks, read from its calls ``helper(subject, path, …)``.
+
+    ``entry`` is the validating function; ``root`` the path label it gives the whole document (its own calls on ``root`` are
+    the document itself). ``helpers`` maps a declared helper name to the type it accepts (``string``, ``number``, ``object``,
+    ``array``, ``enum``); ``enum`` helpers take the accepted values as their third argument, a ``const`` string array of the
+    file or an inline one. ``nullable(helper)(…)`` accepts null; a ``??`` default in the subject accepts null and absence
+    only if the check accepts the fallback literal (a non-literal fallback is unsupported).
+    Another function of the file called as ``fn(subject, path)`` is a nested validator of an object: its own calls are read
+    with ``path`` bound to the path of that call. A path that cannot be resolved to a literal is unsupported, never skipped.
+    """
+    live = mask_comments(text)
+    lines = text.splitlines()
+    out: dict[str, list[Validated]] = {}
+    # (validator, path bound to its value, whether its caller lets null/absence through without calling it)
+    queue: list[tuple[str, str | None, bool]] = [(entry, None, False)]
+    seen: set[tuple[str, str | None, bool]] = set()
+    call = re.compile(rf"(?<![\w$.])(?:{re.escape(nullable)}\(\s*({_IDENT})\s*\)|({_IDENT}))\s*\(")
+    while queue:
+        name, bound, guarded = queue.pop(0)
+        if (name, bound, guarded) in seen:
+            continue
+        seen.add((name, bound, guarded))
+        if len(seen) > 32:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, "too many nested validators")
+        params, start, end = _function_body(live, name)
+        scope: dict[str, str] = {}
+        if bound is not None:
+            if len(params) != 2 or not all(re.fullmatch(_IDENT, p) for p in params):
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"validator {name} is not (value, path)")
+            scope[params[1]] = bound
+        i = start + 1
+        while i < end - 1:
+            c = live[i]
+            if c in "'\"`":
+                i = _skip_string(live, i)
+                continue
+            const = _PATH_CONST.match(live, i)
+            if const and (i == 0 or not re.match(r"[\w$]", live[i - 1])):
+                # a constant that is not a path is ignored; only an unresolvable *used* path is an error
+                with contextlib.suppress(ExtractionError):
+                    scope[const[1]] = _resolve_path(const[2], scope, f"{name}:{const[1]}")
+                i = const.end()
+                continue
+            m = call.match(live, i)
+            if m is None or (i > 0 and re.match(r"[\w$.]", live[i - 1])):
+                i += 1
+                continue
+            helper = m[1] or m[2]
+            is_nullable = m[1] is not None
+            known = helper in helpers or (
+                helper != name
+                and re.search(rf"^(?:export\s+)?function\s+{re.escape(helper)}\s*\(", live, re.MULTILINE)
+                and helper not in (entry,)
+            )
+            if not known and m[2] and helper != nullable and _declared_binding(live, helper):
+                # a same-file validator that is not a ``function`` declaration (an arrow ``const``…): its checks are not
+                # read. Called as ``fn(value, path)`` it is unsupported, never skipped; any other call (``fail(path, why)``)
+                # is not a validator
+                cargs, _ = _split_args(live, m.end() - 1)
+                if len(cargs) >= 2 and _is_path(cargs[1], scope) and not _is_path(cargs[0], scope):
+                    raise ExtractionError(
+                        Cause.UNSUPPORTED_SYNTAX,
+                        f"{name}:{_line_at(text, i)}: nested validator {helper} is not a function declaration",
+                    )
+            if not known or (m[2] and helper == nullable):
+                i = m.end() if m[1] else i + 1
+                continue
+            args, after = _split_args(live, m.end() - 1)
+            line = _line_at(text, i)
+            where = f"{name}:{line}"
+            if helper not in helpers:  # a nested validator of the file
+                if len(args) != 2:
+                    i = after
+                    continue
+                path = _resolve_path(args[1], scope, where)
+                kind, enum = "object", None
+                lets_through = is_nullable or _fallback_accepted(args[0], kind, enum, None, where)
+                queue.append((helper, path, lets_through))
+            else:
+                if len(args) < 2:
+                    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: {helper} call without a path")
+                path = _resolve_path(args[1], scope, where)
+                kind, enum = helpers[helper], None
+                if kind == "enum":
+                    if len(args) < 3:
+                        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: {helper} without accepted values")
+                    values = args[2]
+                    if values.startswith("["):
+                        if _skip_balanced(values, 0) != len(values):
+                            raise ExtractionError(
+                                Cause.UNSUPPORTED_SYNTAX, f"{where}: accepted values are not one array literal"
+                            )
+                        enum = _strings(values, 0, where)
+                    elif re.fullmatch(_IDENT, values):
+                        enum = tuple(js_string_array(text, values).value)
+                    else:
+                        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: accepted values are not a list")
+            cap = args[2].strip() if kind == "string" and len(args) > 2 else None
+            defaulted = _fallback_accepted(args[0], kind, enum, cap, where)
+            # a check on a nested validator's own value runs only past its caller's null guard: it rejects nothing the
+            # guard accepts
+            inherited = guarded and path == bound
+            if path != root:
+                out.setdefault(path, []).append(
+                    Validated(path, kind, is_nullable or defaulted or inherited, enum, line, lines[line - 1].strip())
+                )
+            i = after
+    if not out:
+        raise ExtractionError(Cause.LOCATOR_NO_MATCH, f"no validator call found from {entry}")
+    return dict(sorted(out.items()))
+
+
+@dataclass(frozen=True)
+class Param:
+    kind: str  # positional | object | rest
+    default: bool
+    keys: tuple[tuple[str, bool], ...] = ()  # object: (key, has default)
+    rest: bool = False  # object: has a ...rest element
+
+
+@dataclass(frozen=True)
+class Signature:
+    kind: str  # function | class | object | value | unknown (an initializer whose value is not visible)
+    is_async: bool = False
+    params: tuple[Param, ...] = ()
+    members: tuple[str, ...] = ()  # object: top-level keys
+
+
+def _param(raw: str, where: str) -> Param:
+    raw = raw.strip()
+    if raw.startswith("..."):
+        if not re.fullmatch(rf"\.\.\.\s*{_IDENT}", raw):
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: unsupported rest parameter")
+        return Param("rest", True)
+    if raw.startswith("{"):
+        end = _skip_balanced(raw, 0)
+        tail = raw[end:].strip()
+        if tail and not tail.startswith("="):
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: unsupported destructured parameter")
+        keys, rest = [], False
+        for part in _split_args(raw, 0)[0]:
+            if part.startswith("..."):
+                rest = True
+                continue
+            m = re.fullmatch(rf"({_IDENT})\s*(?::\s*{_IDENT}\s*)?(=.*)?", part, re.DOTALL)
+            if m is None:
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: unsupported destructured key {part[:30]!r}")
+            keys.append((m[1], m[2] is not None))
+        return Param("object", bool(tail), tuple(keys), rest)
+    m = re.fullmatch(rf"({_IDENT})\s*(=.*)?", raw, re.DOTALL)
+    if m is None:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: unsupported parameter {raw[:30]!r}")
+    return Param("positional", m[2] is not None)
+
+
+# initializers whose kind is visible as a non-callable value: string, number, template, array, regex literals, booleans,
+# null, ``new``
+_LITERAL_VALUE = re.compile(r"""(?:['"`\[/]|-?\d|\.\d|(?:true|false|null|undefined)\b|new\s)""")
+
+
+def js_export_signatures(text: str) -> dict[str, Extracted]:
+    """The observable shape of every direct named export (:func:`js_direct_exports`): ``function`` (declaration or arrow
+    ``const``) with ``async`` and its parameters (positional, destructured object keys with their defaults, rest), ``class``,
+    ``object`` (a ``const`` object literal, or ``Object.freeze`` of one) with its keys, or ``value``. The value of each
+    entry is a :class:`Signature`. A parameter list of another shape is unsupported, never guessed."""
+    names = js_direct_exports(text)
+    live = mask_comments(text)
+    starts = {m.start() for m in re.finditer(r"^export\b", live, re.MULTILINE)}
+    out: dict[str, Extracted] = {}
+    for name, found in names.items():
+        offset = next(
+            s for s in sorted(starts) if _line_at(text, s) == found.line_start
+        )  # js_direct_exports guarantees one export per line, at its start
+        head = live[offset:]
+        where = f"export {name}"
+        if m := re.match(rf"export\s+(async\s+)?function\s*\*?\s*{re.escape(name)}\s*(?=\()", head):
+            if "*" in m[0]:
+                raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: generator")
+            params, _ = _split_args(head, m.end())
+            sig = Signature("function", bool(m[1]), tuple(_param(p, where) for p in params))
+        elif re.match(rf"export\s+class\s+{re.escape(name)}\b", head):
+            sig = Signature("class")
+        elif m := re.match(rf"export\s+const\s+{re.escape(name)}\s*=\s*", head):
+            rest = head[m.end() :]
+            if a := re.match(rf"(async\s+)?(?:\(|{_IDENT}\s*=>)", rest):
+                if rest[a.end() - 1] == "(":
+                    params, after = _split_args(rest, a.end() - 1)
+                    if not re.match(r"\s*=>", rest[after:]):
+                        a = None  # a call such as compute(…), not an arrow function
+                else:
+                    params = [rest[a.end(1) if a[1] else 0 : rest.index("=>")].strip()]
+                if a is not None:
+                    sig = Signature("function", bool(a[1]), tuple(_param(p, where) for p in params))
+                    out[name] = Extracted(
+                        sig, found.quote, found.line_start, found.line_end, _ext("js_export_signatures")
+                    )
+                    continue
+            frozen = re.match(r"Object\.freeze\(\s*(?=\{)", rest)
+            obj_at = frozen.end() if frozen else (0 if rest.startswith("{") else -1)
+            if obj_at >= 0:
+                entries, obj_end = _top_level_entries(rest, obj_at)
+                _whole_statement(rest, obj_end, ")" if frozen else "", where)
+                sig = Signature("object", members=tuple(_entry_key_value(e)[0] for e in entries))
+            elif _LITERAL_VALUE.match(rest):
+                sig = Signature("value")
+            else:
+                sig = Signature("unknown")  # an alias, a call, a member…: what it evaluates to is not visible
+        else:
+            sig = Signature("unknown")  # let / var: rebindable, its kind at use is not visible
+        out[name] = Extracted(sig, found.quote, found.line_start, found.line_end, _ext("js_export_signatures"))
+    return out

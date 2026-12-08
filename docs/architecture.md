@@ -85,7 +85,7 @@ No arrow points back into GitHub: the MVP has no write path ([ADR-0007](adr/0007
 - **Outputs:** findings (`candidate` → `confirmed` / `needs_validation` / `insufficient_evidence` / `dismissed` / `excepted`), policy conflicts, `cannot_evaluate` records.
 - **Boundary:** the only component that sets a finding's verification status. Policies are Python functions with declared metadata; no policy DSL.
 - **Deterministic.**
-- **M1:** `policies/`, `engine.py`. P1–P6 (plus P8 in the [explicit expanded profile](m1/expanded-scope.md)); applicability and precedence by scope and aspect; expiring exceptions; repository authorities (`policy_conflict`); `policy_clarification` for ambiguous applicability; fingerprints; every piece of evidence re-verified by code. Reasoning pre-filters and lifecycle states other than the deterministic ones are not implemented. Outcome vocabulary: [ADR-0011](adr/0011-m1-outcome-contracts-and-reproducible-reports.md).
+- **M1:** `policies/`, `engine.py`. P1–P6 (plus P8 in the [explicit expanded profile](m1/expanded-scope.md), and P9, P10 in the [contract-compatibility profile](m2/contract-compatibility.md)); applicability and precedence by scope and aspect; expiring exceptions; repository authorities (`policy_conflict`); `policy_clarification` for ambiguous applicability; fingerprints; every piece of evidence re-verified by code. Reasoning pre-filters and lifecycle states other than the deterministic ones are not implemented. Outcome vocabulary: [ADR-0011](adr/0011-m1-outcome-contracts-and-reproducible-reports.md).
 
 ### C4 Impact analyzer
 

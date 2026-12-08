@@ -116,6 +116,24 @@ jobs:
           code=$?
           echo "exit code: $code (1 = complete analysis with one introduced finding)"
           test "$code" -eq 1
+      - name: Offline contract-compatibility PR analysis (#23, recorded pull request with a nested findings.json break)
+        run: |
+          python - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, "tests")
+          from compat_cases import CASES, RECORDS, SNAPSHOTS
+          from support import materialize_pr_cache
+          materialize_pr_cache(Path(os.environ["RUNNER_TEMP"]) / "compat-cache", [CASES["nested_break"]],
+                               snapshots=SNAPSHOTS, records=RECORDS)
+          PY
+          set +e
+          repo-orchestrator analyze-pr koydas/autonomous-dev-loop#2301 --declarations declarations/compat \
+            --revisions expanded --offline --cache-dir "$RUNNER_TEMP/compat-cache" --as-of 2026-12-08 --no-store \
+            --output-dir "$RUNNER_TEMP/m2-compat-report"
+          code=$?
+          echo "exit code: $code (1 = complete analysis with one introduced P9 finding)"
+          test "$code" -eq 1
       - uses: actions/upload-artifact@v4
         with:
           name: m1-baseline-report-py${{ matrix.python-version }}
@@ -124,6 +142,10 @@ jobs:
         with:
           name: m2-pr-report-py${{ matrix.python-version }}
           path: ${{ runner.temp }}/m2-report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m2-compat-report-py${{ matrix.python-version }}
+          path: ${{ runner.temp }}/m2-compat-report
       - uses: actions/upload-artifact@v4
         with:
           name: m3-investigation-report-py${{ matrix.python-version }}

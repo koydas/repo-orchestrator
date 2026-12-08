@@ -1,0 +1,123 @@
+# Contract-compatibility profile (#23): the expanded profile (#22) plus two versioned compatibility contracts and the opt-in
+# policies P9 and P10. It adds no repository, relationship, pin set or permission and replaces nothing: the six-repository
+# baseline and the expanded profile produce exactly the reports they did before. Pins: inherited from `expanded`.
+# Each contract is a reviewed declaration with its evidence at a pinned revision; neither policy derives it from the code.
+version: 1
+extends: expanded
+description: "Expanded scope + nested findings.json contract (R2, P9) and the ADL interface consumed by Harness Bench (R12, P10)"
+contracts:
+  R2:
+    json_shape:
+      document: findings.json
+      contract_version: 1
+      schema_version: 1
+      # Minimal contract = what the consumer validates (adt@9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7 scripts/loop-insights.mjs:50-123)
+      # under the producer's documented schema (adl@488995bb19ac1f36d20706c904c03636dab92813 docs/adr/0047-findings-export-and-lever-table.md:19-42).
+      producer:
+        repo: adl
+        path: scripts/lib/findings_export.mjs
+        after: 'export function buildFindingsExport'
+        literal: 'return\s*\{'
+      # `lever` is built by meta_levers.leverFor (adl scripts/lib/findings_export.mjs:42), outside the declared file:
+      # present, its contents not statically checked (the consumer-owned round-trip test covers it).
+      producer_opaque: ["findings[].lever"]
+      consumer:
+        repo: adt
+        path: scripts/loop-insights.mjs
+        entry: parseExport
+        root: export
+        nullable: nullable
+        helpers: {string: string, stamp: number, oneOf: enum, object: object, array: array}
+      fields:
+        - {path: "schema_version", type: number}  # its value is P2's subject; here only its presence
+        - {path: "generated_at", type: string}
+        - {path: "window", type: object}
+        - {path: "window.from", type: number, required: false, nullable: true}
+        - {path: "window.to", type: number, required: false, nullable: true}
+        - {path: "window.runs", type: number}
+        - {path: "status", type: enum, enum: [critical, warning, ok, no_data]}
+        - {path: "findings", type: array}
+        - {path: "findings[]", type: object}
+        - {path: "findings[].key", type: string}
+        - {path: "findings[].category", type: string}
+        - {path: "findings[].title", type: string}
+        - {path: "findings[].severity", type: enum, enum: [info, warning, critical]}
+        - {path: "findings[].status", type: enum, enum: [active, resolved]}
+        - {path: "findings[].first_seen", type: number, required: false, nullable: true}
+        - {path: "findings[].last_seen", type: number, required: false, nullable: true}
+        - {path: "findings[].clean_since", type: number, required: false, nullable: true}
+        - {path: "findings[].fact", type: string}
+        - {path: "findings[].hypothesis", type: string, required: false, nullable: true}
+        - {path: "findings[].impact", type: string}
+        - {path: "findings[].frequency", type: string}
+        - {path: "findings[].evidence", type: array}
+        - {path: "findings[].evidence[]", type: object}
+        - {path: "findings[].evidence[].run_id", type: string}
+        - {path: "findings[].evidence[].ts", type: number, required: false, nullable: true}
+        - {path: "findings[].evidence[].event", type: string, required: false, nullable: true}
+        - {path: "findings[].evidence[].summary", type: string, required: false, nullable: true}
+        - {path: "findings[].evidence[].pr", type: number, required: false, nullable: true}
+        - {path: "findings[].lever", type: object, required: false, nullable: true}
+        - {path: "findings[].lever.stage", type: string}
+        - {path: "findings[].lever.summary", type: string}
+        - {path: "findings[].lever.targets", type: array}
+        - {path: "findings[].lever.targets[]", type: object}
+        - {path: "findings[].lever.targets[].kind", type: enum, enum: [config, variable, prompt, policy, external]}
+        - {path: "findings[].lever.targets[].ref", type: string}
+        - {path: "findings[].lever.targets[].gate", type: string, required: false, nullable: true}
+        - {path: "findings[].lever.targets[].requires", type: enum, enum: [evals, no-eval-gate]}
+        - {path: "findings[].lever.adr", type: array}
+        - {path: "findings[].lever.adr[]", type: string}
+        - {path: "findings[].lever.requires", type: array}
+        - {path: "findings[].lever.requires[]", type: enum, enum: [evals, no-eval-gate, docs-and-tests]}
+        - {path: "gaps", type: array}
+        - {path: "gaps[]", type: object}
+        - {path: "gaps[].id", type: string}
+        - {path: "gaps[].title", type: string}
+    # Consumer-owned executable evidence (attestation handoff, docs/m2/contract-compatibility.md): the real producer export
+    # fed to the real consumer parser, at a candidate pair of commits, run by ai-dev-tools' owner. Never run by this tool.
+    executable_checks:
+      - {id: findings-roundtrip, owner: adt, description: "ADL buildFindingsExport output parsed by ADT parseExport"}
+  R12:
+    executable_checks:
+      - {id: bench-runner-oracle, owner: bench, description: "Harness Bench npm test and npm run check:oracle with ADL_ROOT at the candidate ADL commit"}
+    adl_interface:
+      contract_version: 1
+      # Expectations read from the bench call sites at this revision (git grep over src/ and bin/); a bench change to its
+      # calls needs a reviewed update of this block, which the adapter cross-check enforces for added or removed bindings.
+      consumer_revision: fb3962fbbb721ad289416d1f7632fc3ace35c079
+      exports:
+        - {module: generation_core.mjs, name: buildGenerationContext, kind: function, result: awaited, args: [{keys: [config, root]}],
+           evidence: "src/runner.mjs:81; bin/check-oracle.mjs:26"}
+        - {module: generation_core.mjs, name: decideGeneration, kind: function, result: sync, args: [{keys: [aiOutput, context]}],
+           evidence: "src/runner.mjs:129 (decided.changes read without await); bin/check-oracle.mjs:32"}
+        - {module: generation_core.mjs, name: findGeneratedViolations, kind: function, result: awaited,
+           args: [{keys: [changes, context, config, root]}], evidence: "src/runner.mjs:139; bin/check-oracle.mjs:35"}
+        - {module: output_writer.mjs, name: parseJsonResponse, kind: function, result: sync, args: [{}],
+           evidence: "src/runner.mjs:114; bin/first-answers.mjs:18 (passed as parseJson)"}
+        - {module: output_writer.mjs, name: GuardrailError, kind: class, evidence: "src/adl.mjs:49 (bound; no other use)"}
+        - {module: eval_grader.mjs, name: evaluatePatch, kind: function, result: awaited, args: [{}],
+           evidence: "src/runner.mjs:156; bin/check-oracle.mjs:20-23; input built by src/tasks.mjs:30-43"}
+        - {module: eval_grader.mjs, name: digestTree, kind: function, result: awaited, args: [{}],
+           evidence: "bin/pin-task.mjs:13-14; bin/series.mjs:30-31"}
+        - {module: eval_grader.mjs, name: applyPatchToCopy, kind: function, result: awaited, args: [{}, {}], evidence: "src/runner.mjs:44"}
+        - {module: eval_grader.mjs, name: restoreGraderFiles, kind: function, result: awaited, args: [{}, {}, {}],
+           evidence: "src/runner.mjs:48"}
+        - {module: eval_grader.mjs, name: verifyTestRun, kind: function, result: sync, args: [{}, {}],
+           evidence: "src/runner.mjs:51 (.ok read without await)"}
+        - {module: eval_grader.mjs, name: graderEnv, kind: function, result: sync, args: [{}], evidence: "src/runner.mjs:50"}
+        - {module: eval_grader.mjs, name: GRADER_FAILURES, kind: object, members: [existingTests, tampering],
+           evidence: "src/runner.mjs:176-177"}
+        - {module: review_evidence.mjs, name: runCheck, kind: function, result: awaited, args: [{}, {keys: [cwd, env]}],
+           evidence: "src/runner.mjs:50"}
+        - {module: autofix_guard.mjs, name: isTestFile, kind: function, result: sync, args: [{}],
+           evidence: "src/runner.mjs:47 (Array.prototype.filter predicate)"}
+policies:
+  P9:
+    authority:
+      - {repo: adl, path: docs/adr/0047-findings-export-and-lever-table.md, quote: "Additive changes (a field, a value, a finding) keep `schema_version`"}
+      - {repo: adt, path: docs/adr/ADR-017-loop-insights-command.md, quote: "the shape is checked field by field (types, enumerations, array caps)"}
+  P10:
+    authority:
+      - {repo: bench, path: docs/adr/0001-drive-autonomous-dev-loop-from-outside.md, quote: "ADL is a library here, not a host"}
+      - {repo: bench, path: docs/adr/0001-drive-autonomous-dev-loop-from-outside.md, quote: "not a published API"}

@@ -7,7 +7,7 @@
 | [Usage](usage.md) | Installation, running a scan, options, exit codes, offline use, permissions |
 | [Declarations](declarations.md) | Repositories, relationships, contracts, locators, pins, exceptions, open questions |
 | [Expanded scope](expanded-scope.md) | Owner-approved opt-in eight-repository profile, authority and evaluation |
-| [Policies](policies.md) | P1–P6 and expanded-only P8 as implemented, the policy interface, how to add or extend one |
+| [Policies](policies.md) | P1–P6, expanded-only P8 and compat-only P9, P10 as implemented, the policy interface, how to add or extend one |
 | [Report format](report-format.md) | Outcomes, causes, evidence, fingerprints, the semantic/execution split |
 | [Report dashboard](dashboard.md) | Static, read-only HTML viewer for `report.json` files, and its Pages deployment |
 | [Evaluation](evaluation.md) | The offline suite against the pinned baseline, results, live scan record |
@@ -22,7 +22,7 @@ flowchart LR
     decl[("declarations/*.yaml<br/>repositories · relationships ·<br/>policies · exceptions · pins")] --> load["load + validate<br/>(fail fast)"]
     load --> graph["C2 Relationship graph<br/>declared edges only"]
     graph --> eng
-    load --> eng["C3 Policy engine<br/>P1-P6 (+ P8 opt-in) · precedence · exceptions"]
+    load --> eng["C3 Policy engine<br/>P1-P6 (+ P8-P10 opt-in) · precedence · exceptions"]
     eng -- "collection plan<br/>(declared artifacts only)" --> col["C1 Collector"]
     gh[("GitHub REST<br/>read-only: trees + blobs")] --> cache[("artifact cache<br/>repo / SHA / path<br/>= offline fixtures")]
     cache --> col
@@ -44,7 +44,7 @@ One Python process, one SQLite file, no service. Policy evaluation reads only th
 | `declarations.py`, `graph.py`, `locators.py` | C2: load, validate and hold the declared graph; closed set of locator kinds |
 | `collector/` | C1: `github.py` (REST client, retries, budget), `cache.py` (artifact cache), `snapshot.py` (collection, limits), `overlay.py` (in-memory mutations for evaluation) |
 | `extract.py`, `evidence.py` | Narrow safe extractors; evidence records and their verification |
-| `policies/`, `engine.py` | C3: P1–P6 and opt-in P8, applicability and precedence, exceptions, repository authorities, fingerprints |
+| `policies/`, `engine.py` | C3: P1–P6 and opt-in P8–P10, applicability and precedence, exceptions, repository authorities, fingerprints |
 | `report.py`, `store.py`, `runner.py`, `cli.py` | C7 (M1 subset): report, run store, pipeline, command line |
 | `dashboard.py` | Consumer of `report.json`: validates, deduplicates, renders static HTML ([dashboard](dashboard.md)); imports `models` and `report` only |
 

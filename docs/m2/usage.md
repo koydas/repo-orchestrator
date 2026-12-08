@@ -24,6 +24,7 @@ The other repositories are read at the revisions given by `--revisions` (default
 | `--state-db FILE` / `--no-store` | `.repo-orchestrator/state.sqlite` | Run store; the analysis is a separate run kind. |
 | `--as-of YYYY-MM-DD` | today (UTC) | Date exceptions are judged at; an input of the run. |
 | `--max-requests N` | 400 | GitHub API request budget. |
+| `--attestation FILE` | none | A consumer-owned compatibility-test attestation (repeatable). Read and validated, matched by commit SHA to the analysed head and base, reported in `executable_verification`; never executed, **never part of the gate or the exit code**. A missing file is exit 3; a malformed one is listed as rejected. See [contract compatibility](contract-compatibility.md#consumer-owned-executable-evidence-attestation-handoff). |
 | `--quiet` | off | No console summary. |
 
 ```bash
@@ -55,4 +56,4 @@ A live run records the pull request under `<cache>/<owner>/<name>/pulls/<n>/<hea
 
 Same client as M1, same rules: `GET` only, bounded retries and budget, no write scope. M2 adds two endpoints, `GET /repos/{slug}/pulls/{n}` and `GET /repos/{slug}/pulls/{n}/files?per_page=100&page=k`. On public repositories no token is needed (60 requests per hour); a fine-grained token needs **`contents: read`** and **`pull_requests: read`** on the analyzed repositories, nothing else. No comment, review, status check, label or issue is ever written. The optional live check in CI is a manual `workflow_dispatch` step ([CI](../m1/README.md#ci)).
 
-The opt-in [expanded profile](../m1/expanded-scope.md) can be selected explicitly with `--declarations declarations/expanded --revisions expanded`; it uses the same read-only base/head comparison and gate semantics, including P8 where R12 is touched. The historical M2 fixtures still use the default profile.
+The opt-in [expanded profile](../m1/expanded-scope.md) can be selected explicitly with `--declarations declarations/expanded --revisions expanded`; it uses the same read-only base/head comparison and gate semantics, including P8 where R12 is touched. The historical M2 fixtures still use the default profile. The [contract-compatibility profile](contract-compatibility.md) (`--declarations declarations/compat --revisions expanded`) extends it with P9 and P10; same semantics and exit codes.

@@ -39,6 +39,10 @@ What M2 does not do, and where its answers can be wrong. Nothing below is hidden
 - **The offline evaluation replays synthetic pull requests** (the baseline snapshots plus in-memory mutations, with committed PR records flagged `synthetic`). They prove the mechanics against the baseline's expectations; they are not a sample of real pull requests. One live read-only run on a real pull request (the no-impact path) is recorded in the [evaluation](evaluation.md#live-read-only-analysis); a live analysis of a pull request that touches a relationship has not been made.
 - **The request cost of a live analysis** is bounded by `--max-requests` (default 400); the one live run made so far did not have its request count read (see the evaluation).
 
+## Contract compatibility (#23, opt-in)
+
+P9 and P10 compare declared contracts with what narrow text extractors can read; producer value types and values, return shapes and behaviour are not statically checked, and consumer call-site expectations are declarations at one bench revision. Executable evidence is an attestation by whoever ran the consumer test: it is matched by SHA and its log hash checked, never gating. Details: [contract compatibility](contract-compatibility.md#limits).
+
 ## Security notes
 
 - Same rules as M1: repository content is data (no code executed or imported), `GET` only, tokens never written to reports, logs or the store. PR metadata (titles, branch names) is not rendered into the report beyond the head and base refs kept in the volatile `execution` part. File paths from the API are validated (no absolute path, no `..`, no backslash) before they are used as cache keys or matched.

@@ -10,11 +10,12 @@ from __future__ import annotations
 import dataclasses
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from .attestation import Attestation, declared_checks, executable_section
 from .collector.pr import ChangedFile, PullRequest, PullRequestSource
 from .collector.snapshot import ArtifactRequest, Missing, RepoSnapshot, RepoTarget, Snapshot, collect
 from .collector.source import SnapshotSource, SourceError, Tree, TreeEntry
@@ -179,6 +180,7 @@ def analyze_pull_request(
     base_sha: str | None = None,
     store: RunStore | None = None,
     stats: Callable[[], dict[str, int]] | None = None,
+    attestations: Sequence[Attestation] | None = None,
 ) -> PRAnalysis:
     started = datetime.now(UTC)
     t0 = time.monotonic()
@@ -270,7 +272,13 @@ def analyze_pull_request(
         deltas = classify_delta(base_result.outcomes, head_result.outcomes, enumerated)
         values = value_changes(base_result.outcomes, head_result.outcomes)
 
+    executable = None
+    if attestations is not None:  # opt-in: without attestations the report is exactly the M2 report
+        head_pair = {**pins, pr_repo: pr.head_sha if pr else None}
+        base_pair = {**pins, pr_repo: pr.base_sha if pr else None}
+        executable = executable_section(attestations, declared_checks(engine), assessment.touched, head_pair, base_pair)
     semantic = build_pr_semantic(
+        executable=executable,
         engine=engine,
         options=options,
         pr_repo=pr_repo,

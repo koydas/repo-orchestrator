@@ -142,7 +142,7 @@ The rule is a parameter of the policy, reviewed like any declaration. **M1** imp
 
 ## MVP policy catalog
 
-Seven baseline policies, six deterministic; the opt-in expanded M1 scope adds deterministic P8. Detailed scope and milestones in [mvp.md](mvp.md).
+Seven baseline policies, six deterministic; the opt-in expanded M1 scope adds deterministic P8, and the opt-in contract-compatibility profile (#23) P9 and P10. Detailed scope and milestones in [mvp.md](mvp.md).
 
 | ID | Policy | Scope | Check | Relationship(s) | Authority |
 |---|---|---|---|---|---|
@@ -154,6 +154,8 @@ Seven baseline policies, six deterministic; the opt-in expanded M1 scope adds de
 | P6 | Repositories in the plugin-adoption scope declare the two plugin keys identically, and appear in the adopter table with their skills | relationship_type (`tooling_adoption`) | deterministic, with exceptions | R5 | `ai-dev-tools` ADR-018 |
 | P7 | Qualitative descriptive claims in the profile (for example "12 extracted from the two repos above") agree with the described repository's own statements | repository (`koydas`) | reasoning-assisted | R1, R4 | `koydas CLAUDE.md:3` |
 | P8 | Direct named ESM exports required by the Harness Bench adapter exist at the compared ADL revision; no stable API or behavioral compatibility claim | relationship | deterministic | R12 (expanded only) | Harness Bench ADR-0001 §§1, Consequences |
+| P9 | The nested `findings.json` shape agrees with a declared, versioned contract: required paths emitted by the producer, validated paths and accepted values of the consumer | relationship_type (`runtime_contract` with `json_shape`) | deterministic | R2 (compat only) | `autonomous-dev-loop` ADR-0047; `ai-dev-tools` ADR-017 |
+| P10 | The ADL exports Harness Bench calls match declared call expectations (kind, sync/async, arguments, keys, members) | relationship | deterministic | R12 (compat only) | Harness Bench ADR-0001 |
 
 P6 is deliberately the policy with open questions (baseline Q1, Q3): it exercises `undetermined` intent, exceptions and policy conflicts on real data.
 

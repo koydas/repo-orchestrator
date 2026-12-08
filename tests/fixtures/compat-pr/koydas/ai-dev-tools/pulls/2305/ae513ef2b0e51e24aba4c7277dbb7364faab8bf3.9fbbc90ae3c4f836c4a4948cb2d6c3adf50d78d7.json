@@ -1,0 +1,26 @@
+{
+  "base": {
+    "ref": "main",
+    "sha": "9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7"
+  },
+  "changed_files": 1,
+  "files": [
+    {
+      "path": "scripts/loop-insights.mjs",
+      "previous_path": null,
+      "status": "modified"
+    }
+  ],
+  "head": {
+    "ref": "synthetic/consumer_widens",
+    "sha": "ae513ef2b0e51e24aba4c7277dbb7364faab8bf3",
+    "slug": "koydas/ai-dev-tools"
+  },
+  "kind": "pull_request",
+  "merged": false,
+  "number": 2305,
+  "schema_version": 1,
+  "slug": "koydas/ai-dev-tools",
+  "state": "open",
+  "synthetic": "#23: the consumer accepts a severity beyond the contract: compatible"
+}

@@ -26,6 +26,7 @@ Format: `NNNN-kebab-title.md`, sections Context / Decision / Rationale / Alterna
 | [ADR-0016](./0016-m3-reasoning-verification-and-validation.md) | M3 reasoning claims: quote verification, validation, entailment checks and exit codes | Proposed |
 | [ADR-0017](./0017-m3-investigation-state-and-langgraph-confinement.md) | M3 investigation state: LangGraph confined to one module, checkpoints, ledger and a separate decision namespace | Proposed |
 | [ADR-0018](./0018-dashboard-shell-from-the-shared-site-kit.md) | The dashboard shell is a vendored copy of the shared site kit | Proposed |
+| [ADR-0019](./0019-contract-compatibility-and-attested-executable-evidence.md) | Versioned compatibility contracts (P9, P10) and consumer-attested executable evidence at the PR boundary | Proposed |
 
 ## Dependencies between records
 
@@ -69,4 +70,7 @@ flowchart LR
     A16 --> A17
     A12 --> A18["0018 Shared site shell"]
     A14 --> A18
+    A13 --> A19["0019 Contract compatibility & attestations"]
+    A2 --> A19
+    A7 --> A19
 ```

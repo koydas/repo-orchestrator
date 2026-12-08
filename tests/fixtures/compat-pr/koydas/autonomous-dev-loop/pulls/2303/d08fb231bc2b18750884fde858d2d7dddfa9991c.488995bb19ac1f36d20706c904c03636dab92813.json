@@ -1,0 +1,26 @@
+{
+  "base": {
+    "ref": "main",
+    "sha": "488995bb19ac1f36d20706c904c03636dab92813"
+  },
+  "changed_files": 1,
+  "files": [
+    {
+      "path": "scripts/lib/generation_core.mjs",
+      "previous_path": null,
+      "status": "modified"
+    }
+  ],
+  "head": {
+    "ref": "synthetic/export_async",
+    "sha": "d08fb231bc2b18750884fde858d2d7dddfa9991c",
+    "slug": "koydas/autonomous-dev-loop"
+  },
+  "kind": "pull_request",
+  "merged": false,
+  "number": 2303,
+  "schema_version": 1,
+  "slug": "koydas/autonomous-dev-loop",
+  "state": "open",
+  "synthetic": "#23: decideGeneration becomes async; the bench reads its result synchronously"
+}

@@ -1,0 +1,26 @@
+{
+  "schema": "repo-orchestrator/compat-attestation",
+  "schema_version": 1,
+  "relationship": "R2",
+  "check": "findings-roundtrip",
+  "revisions": {
+    "adl": "433e63539143c4ec7b60ec6ce167de5fb148de4c",
+    "adt": "9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7"
+  },
+  "clean": true,
+  "result": "fail",
+  "command": "node --test --test-reporter=tap tests/compat/findings-roundtrip.test.mjs",
+  "ran_at": "2026-12-08T12:00:00Z",
+  "counts": {
+    "tests": 5,
+    "passed": 4,
+    "failed": 1
+  },
+  "environment": {
+    "node": "v24.11.0"
+  },
+  "log": {
+    "path": "findings-roundtrip.tap",
+    "sha256": "fc0de8b9c66bb26b786578ba9503c359f94af31a06188e33819259dc5beb429e"
+  }
+}

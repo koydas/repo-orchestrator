@@ -1,0 +1,26 @@
+{
+  "base": {
+    "ref": "main",
+    "sha": "488995bb19ac1f36d20706c904c03636dab92813"
+  },
+  "changed_files": 1,
+  "files": [
+    {
+      "path": "scripts/lib/generation_core.mjs",
+      "previous_path": null,
+      "status": "modified"
+    }
+  ],
+  "head": {
+    "ref": "synthetic/export_removed",
+    "sha": "4a88a548b6b03219d2eb68553cf9d385aa9ee1d7",
+    "slug": "koydas/autonomous-dev-loop"
+  },
+  "kind": "pull_request",
+  "merged": false,
+  "number": 2302,
+  "schema_version": 1,
+  "slug": "koydas/autonomous-dev-loop",
+  "state": "open",
+  "synthetic": "#23: decideGeneration, consumed by Harness Bench, is no longer exported by ADL"
+}

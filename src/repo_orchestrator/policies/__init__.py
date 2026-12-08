@@ -1,6 +1,16 @@
-"""C3 policies P1-P6. Each module exposes ``POLICY``; the registry fixes their order."""
+"""C3 policies P1-P6, and the opt-in P8-P10. Each module exposes ``POLICY``; the registry fixes their order."""
 
-from . import p1_counts, p2_json, p3_models, p4_allocation, p5_references, p6_tooling, p8_adl_exports
+from . import (
+    p1_counts,
+    p2_json,
+    p3_models,
+    p4_allocation,
+    p5_references,
+    p6_tooling,
+    p8_adl_exports,
+    p9_json_shape,
+    p10_adl_interface,
+)
 from .base import Policy
 
 REGISTRY: tuple[Policy, ...] = (
@@ -13,4 +23,4 @@ REGISTRY: tuple[Policy, ...] = (
 )
 
 # Optional policies are activated only by an explicit declaration profile.
-OPTIONAL_REGISTRY: tuple[Policy, ...] = (p8_adl_exports.POLICY,)
+OPTIONAL_REGISTRY: tuple[Policy, ...] = (p8_adl_exports.POLICY, p9_json_shape.POLICY, p10_adl_interface.POLICY)
