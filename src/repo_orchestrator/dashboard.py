@@ -1322,7 +1322,7 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                 body += f"<section><h2>{label} ({len(groups[field])})</h2>{rows(label, groups[field])}</section>"
             unevaluated = sem.get("unevaluated", [])
             body += f"<section><h2>Insufficient evidence ({len(unevaluated)})</h2>{rows('Insufficient evidence', unevaluated)}</section>"
-            published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\\n"
+            published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
             pages[f"pr-impact/{key}.html"] = _layout("PR impact", "pr-impact", body, root="../", latest=None, version=None)
             cards.append(f"<li><a class='row-link' href='pr-impact/{key}.html'><strong>{e(slug)} #{number}</strong>"
                          f"<span class='note'> · {e(gate['result'])} · {len(consumers)} consumers</span></a></li>")
@@ -1333,7 +1333,7 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
     pages["pr-impact.html"] = _layout("PR impact", "pr-impact", body, root="", latest=None, version=None)
     for key, content in published.items():
         pages[f"pr-impact/{key}.json"] = content
-    pages["pr-impact/index.json"] = json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\\n"
+    pages["pr-impact/index.json"] = json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\n"
     return pages
 
 
