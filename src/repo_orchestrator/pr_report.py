@@ -75,6 +75,7 @@ def build_pr_semantic(
     head: ScanResult | None,
     deltas: Sequence[Delta],
     values: Sequence[Mapping[str, object]],
+    executable: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     groups: dict[DeltaLabel, list[dict[str, Any]]] = {label: [] for label in DeltaLabel}
     for d in deltas:
@@ -195,6 +196,9 @@ def build_pr_semantic(
         "policy_clarifications": [outcome_json(o, head) for o in clarifications] if head else [],
         "not_touched": list(assessment.not_touched),
     }
+    if executable is not None:  # consumer-owned attestations (#23): an input, reported apart, never part of the gate
+        semantic["inputs"]["attestations"] = sorted(a["sha256"] for a in executable["attestations"])
+        semantic["executable_verification"] = dict(executable)
     semantic["result_digest"] = digest(semantic)
     return semantic
 
@@ -306,6 +310,8 @@ def render_pr_markdown(s: Mapping[str, Any]) -> str:
             *brief_table(s["policy_clarifications"]),
             "",
         ]
+    if "executable_verification" in s:
+        out += _executable_md(s["executable_verification"])
     out += ["## Changed files", "", f"{sm['changed_paths']} path(s) (renames count both names); first 40:", ""]
     out += [
         f"- `{f['path']}` ({f['status']}{', was `' + f['previous_path'] + '`' if f['previous_path'] else ''})"
@@ -329,3 +335,28 @@ def render_pr_markdown(s: Mapping[str, Any]) -> str:
         "",
     ]
     return "\n".join(out)
+
+
+def _executable_md(x: Mapping[str, Any]) -> list[str]:
+    out = ["## Executable verification (consumer-owned, attested; not part of the gate)", "", f"> {x['rule']}", ""]
+    if x["relationships"]:
+        out += [
+            "| Relationship | Check | Owner (runs it) | Head revisions | Executable result |",
+            "|---|---|---|---|---|",
+        ]
+        for r in x["relationships"]:
+            revs = ", ".join(f"`{k}@{(v or '—')[:12]}`" for k, v in r["head_revisions"].items())
+            out.append(f"| {r['relationship_id']} | `{r['check']}` | `{r['owner']}` | {revs} | **{r['executable']}** |")
+        out.append("")
+    else:
+        out += ["No touched relationship declares an executable check.", ""]
+    if x["attestations"]:
+        out += ["| Attestation | SHA-256 | Match | Result | Log | Detail |", "|---|---|---|---|---|---|"]
+        for a in x["attestations"]:
+            info = a.get("reason") or ", ".join(f"{k}@{v[:12]}" for k, v in (a.get("revisions") or {}).items())
+            out.append(
+                f"| `{cell(a['name'])}` | `{a['sha256'][:16]}` | {a['match']} | {a.get('result') or '—'} | "
+                f"{'verified' if a['log_verified'] else 'not verified'} | {cell(info)} |"
+            )
+        out.append("")
+    return out

@@ -1,0 +1,26 @@
+{
+  "base": {
+    "ref": "main",
+    "sha": "488995bb19ac1f36d20706c904c03636dab92813"
+  },
+  "changed_files": 1,
+  "files": [
+    {
+      "path": "scripts/lib/generation_core.mjs",
+      "previous_path": null,
+      "status": "modified"
+    }
+  ],
+  "head": {
+    "ref": "synthetic/interface_opaque",
+    "sha": "f2fdd3e9fac98f68c426c50764b71a7b3dfe0d4e",
+    "slug": "koydas/autonomous-dev-loop"
+  },
+  "kind": "pull_request",
+  "merged": false,
+  "number": 2308,
+  "schema_version": 1,
+  "slug": "koydas/autonomous-dev-loop",
+  "state": "open",
+  "synthetic": "#23: decideGeneration takes its options as one identifier: the keys it reads are not visible"
+}

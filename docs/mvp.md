@@ -22,6 +22,10 @@ The six-repository configuration and historical evaluation remain the default. T
 
 No ADR status changes, additional permissions, model calls, runtime dependencies or M4/M5 capabilities are authorized by this amendment.
 
+## Contract compatibility at the PR boundary (#23)
+
+Requested by the owner after #22: an opt-in profile `declarations/compat` that extends the expanded scope with versioned contracts for R2 (`findings.json`, P9) and R12 (ADL interface, P10), deterministic and reusing M2's deltas, gate and exit codes, plus a read-only handoff for consumer-owned executable test **attestations**, reported apart and never gating ([contract compatibility](m2/contract-compatibility.md), [ADR-0019](adr/0019-contract-compatibility-and-attested-executable-evidence.md), Proposed). No new LLM call, GitHub write, permission, remediation, merge, scheduled scan or change to historical pins.
+
 ## Milestones
 
 | Milestone | Delivers | Exit criteria |

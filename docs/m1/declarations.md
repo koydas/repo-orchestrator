@@ -15,6 +15,10 @@ All declarations are YAML in `declarations/`, changed by pull request, validated
 
 `declarations/expanded/extension.yaml` is an additive child profile of the six files in its parent. It enables the already-declared `orchestrator`, adds `bench`, three relationships, P8 parameters and a separate complete pin set. It cannot replace baseline policies or reuse an incomplete pin set. The merged declaration digest identifies the profile; historical files are not edited. Use `--declarations declarations/expanded --revisions expanded` explicitly. This profile does not add M3 claims.
 
+## Contract profiles (`extends`)
+
+A profile whose `extension.yaml` names `extends: <sibling profile>` loads that profile first and may only add `contracts` (new blocks on relationships the parent declares) and new `policies`; any other key, a replaced block or policy, an unknown relationship, or a self/missing parent is a configuration error. Pin sets are inherited. `declarations/compat/` (#23) is the one such profile: `--declarations declarations/compat --revisions expanded` ([contract compatibility](../m2/contract-compatibility.md)).
+
 ## Relationships
 
 ```yaml
@@ -46,6 +50,9 @@ All declarations are YAML in `declarations/`, changed by pull request, validated
 | `model_tags` | P3 | `consumer` (list of `js_const_string` locators), `provider` (a `yaml_path` locator yielding a list of strings) |
 | `allocation` | P4 | `pool` (a `yaml_path` locator to a list of ranges), `annotation`, `claim_sources` (`repo` + `glob`) |
 | `adl_exports` | P8 (expanded) | `adapter: src/adl.mjs`, `modules`: unique filenames under ADL `scripts/lib/` |
+| `json_shape` | P9 (compat) | `document`, `contract_version`, `schema_version`, `producer` (`repo`, `path`, `after`, `literal`), `producer_opaque`, `consumer` (`repo`, `path`, `entry`, `root`, `nullable`, `helpers`), `fields[]` (`path`, `type`, `required`, `nullable`, `enum`) |
+| `adl_interface` | P10 (compat) | `contract_version`, `consumer_revision`, `exports[]` (`module`, `name`, `kind`, `result`, `args[]` with optional `keys`, `members`, `evidence`) |
+| `executable_checks[]` | attestations (compat) | `id`, `owner` (the endpoint whose tests run), `description` |
 | `references[]` | P5 | `repo`, `path`, `role: living \| historical` |
 
 ## Locators

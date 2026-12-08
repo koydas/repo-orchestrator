@@ -1,6 +1,6 @@
 # Policies
 
-Six baseline deterministic policies, with optional P8 in the expanded profile. (P7, the reasoning-assisted seventh, is not part of M1: it runs only under `scan --investigate`, see [M3](../m3/README.md#candidates-and-p7).) A policy is a plain Python module with typed metadata and four functions; there is no DSL and nothing is evaluated from configuration text. **No policy, no finding.**
+Six baseline deterministic policies, with optional P8 in the expanded profile and P9, P10 in the compat profile. (P7, the reasoning-assisted seventh, is not part of M1: it runs only under `scan --investigate`, see [M3](../m3/README.md#candidates-and-p7).) A policy is a plain Python module with typed metadata and four functions; there is no DSL and nothing is evaluated from configuration text. **No policy, no finding.**
 
 ## Interface
 
@@ -44,6 +44,8 @@ Severity is derived, never chosen per finding: `breaks` → high, `falsifies` �
 | **P5** Cross-repository references | global | R1.*, R9 | falsifies → medium | `ref:<blob\|tree>:<repo>:<path>`, `source:…` |
 | **P6** Tooling adoption | relationship_type `tooling_adoption` | R5.* | outdates → medium | `plugin_keys`, `file_identity`, `adopter_table` |
 | **P8** ADL named exports (expanded only) | relationship (R12) | R12 | breaks → high | `exports:<module>` |
+| **P9** Nested JSON contract (compat only) | relationship_type `runtime_contract` with `json_shape` | R2 | breaks → high | `shape:producer`, `shape:consumer`, `shape:enums` |
+| **P10** ADL interface (compat only) | relationship (R12) | R12 | breaks → high | `interface:<module>` |
 
 R4, R6, R10 (declared, no M1 policy), R11 and `R5.fullstack-pilot` / `R5.sync-engine` (outside the six repositories) are listed in the report's coverage table with the reason they are not evaluated.
 
@@ -78,3 +80,7 @@ For each adopter (target of an `R5.*` edge): (1) `plugin_keys`: `extraKnownMarke
 ### P8 — ADL named exports (expanded profile only)
 
 Reads the explicit dynamic-import binding array and returned adapter properties of Harness Bench `src/adl.mjs` as text. For each declared module in ADL `scripts/lib/`, checks that the member names actually consumed by the adapter are a subset of its direct named ESM declarations. Additional provider exports are allowed. The contract authority is the bench's ADR-0001, which explicitly describes the dependency as an internal, unpublished API; a missing export is a break risk **at the compared commits**, not a requirement for ADL to maintain a public API or for the bench to use HEAD. Unsupported shapes, changed module sets and unavailable artifacts are `cannot_evaluate`, never a pass. This does not validate signatures, semantics, transitive imports, configuration or run the benchmark. See [expanded scope](expanded-scope.md).
+
+### P9, P10 — contract compatibility (compat profile only)
+
+P9 compares the nested `findings.json` shape (producer emitted paths, consumer validated paths and types, accepted enum values) and P10 the ADL interface Harness Bench calls (kind, sync/async use, arguments, destructured keys, members) with versioned contracts declared in `declarations/compat/extension.yaml`. Additive changes are compatible; unreadable shapes are `cannot_evaluate`. Both are opt-in, deterministic, version 1.0.0. Rules, contracts and evaluation: [contract compatibility](../m2/contract-compatibility.md).

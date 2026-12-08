@@ -1,0 +1,14 @@
+TAP version 13
+# findings-roundtrip: ADL buildFindingsExport -> ADT parseExport
+# adl 433e63539143c4ec7b60ec6ce167de5fb148de4c (clean) · adt 9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7 (clean)
+not ok 1 - every severity round-trips
+  ---
+  message: 'invalid export: findings[0].severity must be one of info, warning, critical'
+  ...
+ok 2 - every status round-trips
+ok 3 - every finding status round-trips
+ok 4 - a mapped lever round-trips
+ok 5 - production generatedAt is a string
+1..5
+# pass 4
+# fail 1

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .attestation import declared_checks, load_attestation
 from .collector.cache import CachingSource
 from .collector.github import GitHubSource
 from .collector.snapshot import Limits
@@ -158,6 +159,15 @@ def _parser() -> argparse.ArgumentParser:
         "--as-of", type=date.fromisoformat, default=None, metavar="YYYY-MM-DD", help="date used for exception expiry"
     )
     a.add_argument("--max-requests", type=int, default=400, help="GitHub API request budget for the run")
+    a.add_argument(
+        "--attestation",
+        action="append",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="a consumer-owned compatibility test attestation (repeatable): read, matched to the analysed revisions and "
+        "reported apart; never executed and never part of the gate",
+    )
     a.add_argument("--quiet", action="store_true")
     return p
 
@@ -513,10 +523,15 @@ def _analyze_pr(args: argparse.Namespace) -> int:
         )
     source = CachingSource(github, args.cache_dir)
     options = RunOptions(revisions=revisions, as_of=args.as_of or date.today(), limits=Limits())
+    attestations = None
+    if args.attestation is not None:
+        checks = declared_checks(engine)
+        attestations = [load_attestation(path, checks) for path in args.attestation]
     store = None if args.no_store else RunStore(args.state_db)
     try:
         analysis = analyze_pull_request(
             engine, source, slug, number, options, head_sha=args.head_sha, base_sha=args.base_sha, store=store,
+            attestations=attestations,
             stats=lambda: {"api_requests": github.requests if github else 0, "cache_hits": source.hits, "cache_misses": source.misses},
         )  # fmt: skip
     finally:

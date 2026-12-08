@@ -154,18 +154,24 @@ class PRWorld:
     repository at the baseline, optionally with ``world`` mutations already applied (a coherent base)."""
 
     def __init__(
-        self, case: Any, *, fail: Mapping[str, SourceError] | None = None, pr: PullRequest | None = None
+        self,
+        case: Any,
+        *,
+        fail: Mapping[str, SourceError] | None = None,
+        pr: PullRequest | None = None,
+        snapshots: Path = FIXTURES,
+        records: Path | None = None,
     ) -> None:
         from pr_cases import PR_FIXTURES  # tests/pr_cases.py
 
         self.case = case
         self.fail = dict(fail or {})
         self._pr = pr
-        self._records = CachingSource(None, PR_FIXTURES)
+        self._records = CachingSource(None, records or PR_FIXTURES)
         self._world = (
-            OverlaySource(CachingSource(None, FIXTURES), list(case.world))
+            OverlaySource(CachingSource(None, snapshots), list(case.world))
             if case.world
-            else CachingSource(None, FIXTURES)
+            else CachingSource(None, snapshots)
         )
         self._base_src: SnapshotSource = OverlaySource(self._world, list(case.base)) if case.base else self._world
         self._head = OverlaySource(self._base_src, list(case.mutations))
@@ -226,20 +232,24 @@ def analyze(
     )
 
 
-def materialize_pr_cache(root: Path, cases: Iterable[Any]) -> Path:
-    """An offline cache directory for the CLI: the baseline fixtures plus, per case, the PR record (copied from the committed
-    fixture) and the head tree with the files that differ from base, in the cache layout ``<owner>/<name>/<sha>/``."""
+def materialize_pr_cache(
+    root: Path, cases: Iterable[Any], *, snapshots: Path = FIXTURES, records: Path | None = None
+) -> Path:
+    """An offline cache directory for the CLI: the snapshot fixtures (baseline by default) plus, per case, the PR record
+    (copied from the committed fixture) and the head tree with the files that differ from base, in the cache layout
+    ``<owner>/<name>/<sha>/``."""
     import json
     import shutil
 
     from pr_cases import PR_FIXTURES, fixture_path
 
-    shutil.copytree(FIXTURES, root, dirs_exist_ok=True)
+    records = records or PR_FIXTURES
+    shutil.copytree(snapshots, root, dirs_exist_ok=True)
     for case in cases:
         record = fixture_path(case, root)
         record.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(fixture_path(case, PR_FIXTURES), record)
-        world = PRWorld(case)
+        shutil.copyfile(fixture_path(case, records), record)
+        world = PRWorld(case, snapshots=snapshots, records=records)
         owner, name = case.slug.split("/")
         head_dir = root / owner / name / case.head_sha
         base_tree = world.tree(case.slug, case.base_sha)

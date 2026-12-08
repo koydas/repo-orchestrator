@@ -1,0 +1,26 @@
+{
+  "base": {
+    "ref": "main",
+    "sha": "9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7"
+  },
+  "changed_files": 1,
+  "files": [
+    {
+      "path": "scripts/loop-insights.mjs",
+      "previous_path": null,
+      "status": "modified"
+    }
+  ],
+  "head": {
+    "ref": "synthetic/consumer_narrows",
+    "sha": "e0540f4b894b958660f2f89aa2c469c144546ae2",
+    "slug": "koydas/ai-dev-tools"
+  },
+  "kind": "pull_request",
+  "merged": false,
+  "number": 2306,
+  "schema_version": 1,
+  "slug": "koydas/ai-dev-tools",
+  "state": "open",
+  "synthetic": "#23: the consumer stops accepting severity info, which the contract allows"
+}

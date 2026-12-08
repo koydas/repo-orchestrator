@@ -49,7 +49,7 @@ The table states the **intent**; the *Implemented* column says what exists today
 | Capability | Intent | Implemented |
 |---|---|---|
 | Relationship model | Typed edges between repositories (runtime contract, deployment, shared resource, tooling adoption, documentary, conceptual), declared by humans, with optional proposals from observers | **Implemented** for declared edges (R1–R11; additional edges in the expanded profile); observers and proposals: no |
-| Coherence policies | A divergence is a finding only if a policy with a named authority says it matters; intentional divergence is recorded as an expiring exception | **Implemented**: P1–P6 (plus P8 in the expanded profile), precedence, exceptions, policy conflicts, policy questions; **P7 (M3)**: a reasoning-assisted policy for declared qualitative claims (H2) |
+| Coherence policies | A divergence is a finding only if a policy with a named authority says it matters; intentional divergence is recorded as an expiring exception | **Implemented**: P1–P6 (plus P9, P10 in the opt-in [contract-compatibility profile](docs/m2/contract-compatibility.md); plus P8 in the expanded profile), precedence, exceptions, policy conflicts, policy questions; **P7 (M3)**: a reasoning-assisted policy for declared qualitative claims (H2) |
 | Deterministic checks first | Versions, tags, addresses, counts and references are compared in code; an LLM investigates only what code cannot decide | **Implemented**: M1 and M2 contain no LLM; M3 adds exactly one LLM-calling component (the Investigator), opt-in, whose proposals code verifies |
 | Evidence | Every finding cites both repositories at pinned commits, with quotes verified in code; authentic evidence and a validated conclusion are separate statuses, so a verified quote never confirms a claim on its own | **Implemented**: `verified` / `validated_by_check` for deterministic checks; M3 adds `supported` / `unverified` / `refuted`, `validated_by_human`, located exact-match quote verification and entailment checks |
 | PR impact | For a pull request, which other repositories it can break, falsify or outdate, and whether it introduces or resolves a finding | **Implemented (M2)**: `analyze-pr`, base and head snapshots, one hop, impact class by relationship type, `introduced` / `pre-existing` / `resolved` / `undetermined` by fingerprint; pre-existing never fails the gate; U1–U5 replayed as PRs ([evaluation](docs/m2/evaluation.md)) |
@@ -134,7 +134,7 @@ Deferred, each behind its own ADR: scheduled scans, PR comments, coordinated iss
 | [Report dashboard](docs/m1/dashboard.md) | Static, read-only viewer for the reports (Overview, Reports, Report detail) and its GitHub Pages deployment |
 | [M2](docs/m2/README.md) | What is implemented for PR analysis: usage, impact model, report format, evaluation, limitations |
 | [M3](docs/m3/README.md) | What is implemented for the bounded investigation: usage, report format, budgets, evaluation, limitations |
-| [ADRs](docs/adr/README.md) | Eighteen Proposed decisions |
+| [ADRs](docs/adr/README.md) | Nineteen Proposed decisions |
 | [Claude Code](docs/claude-code.md) | `ai-dev-tools` toolbox, repository rules (`CLAUDE.md`) and skills |
 
 ## Relation to the rest of the ecosystem

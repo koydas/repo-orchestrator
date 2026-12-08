@@ -49,6 +49,10 @@ Refresh only by adding a new pinned dataset, never by editing history to make a 
 
 At the pinned expanded scope the scan is complete (exit 1): 37 consistent outcomes, 1 confirmed existing documentary issue (P1/R1.adl: 59 ADRs claimed vs 68 present, attribution upstream), 3 policy clarifications (Q1/Q3), and 1 test-count claim not checkable by design. The HTTP replay makes 68 GET requests; the offline scan makes zero network calls. All eight new policy outcomes are consistent. No live model or code execution is necessary; no remote mutation is performed.
 
+## Contract-compatibility profile (#23)
+
+`declarations/compat/` extends this profile (`extends: expanded`) with versioned contracts for R2 and R12 and the opt-in P9/P10; it reuses these pins and this fixture unchanged, and this profile's report and expectations above are unaffected. See [contract compatibility](../m2/contract-compatibility.md).
+
 ## Limits and decisions
 
 P8 is a narrow static syntax check. Named re-exports, alternate loader shapes, or unreadable evidence need an explicit declaration/extractor update; they are not presumed incompatible. Function signatures, return shapes, transitive imports, semantics, grader behavior and exact historical inference are outside this policy. The consumer owns the pin/adapter; ADL is not required to expose a stable public API.

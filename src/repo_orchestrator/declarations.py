@@ -308,15 +308,64 @@ def _extend_scope(docs: dict[str, dict[str, Any]], extension: dict[str, Any]) ->
             raise ConfigError(f"{where}: pin set {name!r} must cover exactly the analyzed repositories")
 
 
-def load_declarations(directory: Path) -> Declarations:
+_PROFILE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+_CONTRACT_PROFILE_KEYS = {"version", "extends", "description", "contracts", "policies"}
+
+
+def _extend_contracts(docs: dict[str, dict[str, Any]], extension: dict[str, Any], where: str) -> None:
+    """A contract profile (``extends: <profile>``) attaches new contract blocks to relationships its parent already
+    declares and adds optional policies. It never adds a repository or a relationship, never replaces a contract block,
+    a policy or a pin set: the parent profile's report stays exactly what it was."""
+    unknown = set(extension) - _CONTRACT_PROFILE_KEYS
+    if unknown:
+        raise ConfigError(
+            f"{where}: a contract profile only declares {sorted(_CONTRACT_PROFILE_KEYS)}, not {sorted(unknown)}"
+        )
+    rels = {r["id"]: r for r in field_of(docs["relationships"], "relationships", list, "relationships.yaml")}
+    for rid, blocks in field_of(extension, "contracts", dict, where).items():
+        if rid not in rels:
+            raise ConfigError(f"{where}: contracts.{rid}: not a relationship of the parent profile")
+        if not isinstance(blocks, dict) or not blocks:
+            raise ConfigError(f"{where}: contracts.{rid}: must be a non-empty mapping")
+        contract = rels[rid].setdefault("contract", {})
+        for key, block in blocks.items():
+            if key in contract:
+                raise ConfigError(f"{where}: contracts.{rid}.{key}: a contract profile cannot replace a declared block")
+            contract[key] = block
+    policies = field_of(extension, "policies", dict, where)
+    if set(policies) & set(docs["policies"]["policies"]):
+        raise ConfigError(f"{where}: an extension cannot replace a baseline policy")
+    docs["policies"]["policies"].update(policies)
+
+
+def _profile_docs(directory: Path, depth: int = 0) -> dict[str, dict[str, Any]]:
     extension_path = directory / "extension.yaml"
-    base = directory.parent if extension_path.is_file() else directory
-    docs = {
-        name: read_yaml(base / f"{name}.yaml")
-        for name in ("repositories", "relationships", "policies", "exceptions", "questions", "pins")
-    }
-    if extension_path.is_file():
-        _extend_scope(docs, read_yaml(extension_path))
+    if not extension_path.is_file():
+        return {
+            name: read_yaml(directory / f"{name}.yaml")
+            for name in ("repositories", "relationships", "policies", "exceptions", "questions", "pins")
+        }
+    extension = read_yaml(extension_path)
+    parent = extension.get("extends")
+    if parent is None:
+        if (directory.parent / "extension.yaml").is_file():
+            raise ConfigError(f"{extension_path}: a scope extension must sit directly below the base declarations")
+        docs = _profile_docs(directory.parent, depth + 1)
+        _extend_scope(docs, extension)
+        return docs
+    where = f"{directory.name}/extension.yaml"
+    if not isinstance(parent, str) or not _PROFILE_NAME.fullmatch(parent) or depth > 3:
+        raise ConfigError(f"{where}: extends must name a sibling profile directory")
+    parent_dir = directory.parent / parent
+    if parent_dir.resolve() == directory.resolve() or not (parent_dir / "extension.yaml").is_file():
+        raise ConfigError(f"{where}: extends must name another profile (a directory with an extension.yaml)")
+    docs = _profile_docs(parent_dir, depth + 1)
+    _extend_contracts(docs, extension, where)
+    return docs
+
+
+def load_declarations(directory: Path) -> Declarations:
+    docs = _profile_docs(directory)
     policies = field_of(docs["policies"], "policies", dict, "policies.yaml")
     decl = Declarations(
         _repositories(docs["repositories"]),

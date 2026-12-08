@@ -22,6 +22,7 @@ A pure function of the declarations digest, the pull request's head, base and ch
 | `problems` | PR-level causes: side (`pull_request`, `base`, `head`, `change_set`), cause, detail |
 | `unevaluated`, `base_unevaluated`, `policy_clarifications` | Head outcomes that could not be decided; base ones; questions for the owner (never a verdict) |
 | `not_touched` | Incident relationships no changed path reaches |
+| `executable_verification` (only with `--attestation`) | `rule`; `attestations` (name, SHA-256, `match`: `head` \| `base` \| `stale` \| `rejected`, reason, result, revisions, `log_verified`, …); `relationships` (per touched relationship with a declared check: `executable` = `pass` \| `fail` \| `error` \| `not_provided` \| `conflicting`). The attestation digests are also listed in `inputs.attestations`. Absent otherwise: the report is then byte-identical to one without the feature ([contract compatibility](contract-compatibility.md)) |
 
 New cause codes ([M1 list](../m1/report-format.md)): `pull_request_not_found` (collection), `pr_files_truncated`, `pr_file_list_mismatch` (class `change_set`).
 
