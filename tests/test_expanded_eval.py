@@ -109,6 +109,29 @@ def test_removed_required_export_is_a_verified_break_risk_only_for_the_compared_
     assert {ev.repo for ev in outcome.evidence} == {"adl", "bench"}
 
 
+def test_renamed_export_with_trailing_dollar_is_a_verified_break_risk():
+    report = scan(replace_text(ADL, P, "export function decideGeneration", "export function decideGeneration$"))
+    outcome = one(report, "P8", "R12", "exports:generation_core.mjs")
+    assert outcome.status is Status.INCONSISTENT
+    assert outcome.detail["missing"] == ["decideGeneration"]
+    assert outcome.affected_repos == ("bench",)
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [
+        ("export function decideGeneration$() {}", "decideGeneration$"),
+        ("export async function load$$() {}", "load$$"),
+        ("export const value$ = 1;", "value$"),
+        ("export class $ {}", "$"),
+    ],
+)
+def test_direct_exports_match_complete_javascript_identifier(code, name):
+    from repo_orchestrator.extract import js_direct_exports
+
+    assert set(js_direct_exports(code)) == {name}
+
+
 def test_additive_export_does_not_force_uniformity():
     report = scan(
         replace_text(

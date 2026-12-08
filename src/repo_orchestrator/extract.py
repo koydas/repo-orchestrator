@@ -711,7 +711,9 @@ def js_direct_exports(text: str) -> dict[str, Extracted]:
         if tokens:
             if len(tokens) != 1 or tokens[0].start() != 0:
                 raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"non-canonical export at line {line}")
-            match = re.match(r"^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)\b", body)
+            match = re.match(
+                r"^export\s+(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)(?![\w$])", body
+            )
             if not match or match[1] in exports:
                 raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"unsupported or duplicate export at line {line}")
             if re.match(r"^export\s+(?:const|let|var)\b", body):

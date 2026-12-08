@@ -39,7 +39,7 @@ Refresh only by adding a new pinned dataset, never by editing history to make a 
 | Control | Expected |
 |---|---|
 | Original snapshot | Five P8 consistent outcomes (14 symbols), three P6 consistent outcomes for R5.orchestrator; R13/R11 no policy. |
-| Remove direct named export | One P8 high break-risk finding for affected bench, verified evidence on both sides; intent undetermined. |
+| Remove or rename a required direct named export (including a trailing `$`) | One P8 high break-risk finding for affected bench, verified evidence on both sides; intent undetermined. |
 | Extra export | Still consistent (subset, not equality). |
 | Removed module, changed loader/import set, alternate export syntax, unresolved authority | Cannot evaluate, incomplete; never a pass. |
 | Changed plugin key or registry/skills mismatch | P6 finding; extra non-plugin settings produce Q3, not a finding. |
