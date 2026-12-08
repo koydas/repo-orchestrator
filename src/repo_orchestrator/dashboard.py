@@ -558,12 +558,14 @@ def _masthead(title: str, lede: str) -> str:
 
 
 def _layout(
-    title: str, page: str, body: str, *, root: str, latest: Report | None, version: str | None, masthead: str = ""
+    title: str, page: str, body: str, *, root: str, latest: Report | None, version: str | None, masthead: str = "", pr_enabled: bool = False
 ) -> str:
     def nav(href: str, label: str, key: str) -> str:
         return f'<a href="{root}{href}"{_CURRENT if page == key else ""}>{label}</a>'
 
-    tabs = [("index.html", "Overview", "overview", "overview"), ("reports.html", "Reports", "reports", "reports"), ("pr-impact.html", "PR impact", "pr-impact", "reports")]
+    tabs = [("index.html", "Overview", "overview", "overview"), ("reports.html", "Reports", "reports", "reports")]
+    if pr_enabled:
+        tabs.append(("pr-impact.html", "PR impact", "pr-impact", "reports"))
     if latest:
         tabs.append((f"reports/{latest.key}.html", "Latest", "report", "latest"))
     tabbar = "".join(
@@ -578,7 +580,7 @@ def _layout(
 <body>{sk_header("repo-orchestrator")}
 {masthead}<header><div class="bar">
 <a class="brand" href="{root}index.html"><span class="brand-icon">{_ICON["layers"]}</span>Repo Orchestrator</a>
-<nav class="top" aria-label="Pages">{nav("index.html", "Overview", "overview")}{nav("reports.html", "Reports", "reports")}{nav("pr-impact.html", "PR impact", "pr-impact")}</nav>
+<nav class="top" aria-label="Pages">{nav("index.html", "Overview", "overview")}{nav("reports.html", "Reports", "reports")}{nav("pr-impact.html", "PR impact", "pr-impact") if pr_enabled else ""}</nav>
 <span class="tools"><a href="{LOOP_DASHBOARD_URL}" rel="noopener">Dev loop ⇄</a><a href="{TOOLS_DASHBOARD_URL}" rel="noopener">Tools ⇄</a><a href="{REPO_URL}" rel="noopener">Repository →</a></span>
 </div></header>
 <main>{body}</main>
@@ -1281,7 +1283,8 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
             impact = sem.get("impact", [])
             consumers = sorted({r for x in impact for r in x.get("affected_repos", []) if isinstance(r, str)})
             evidence = sem.get("executable_verification")
-            attest = "Consumer test attestations: " + ("provided (separate from gate)" if evidence else "not provided")
+            attestations = evidence.get("attestations", []) if isinstance(evidence, dict) else []
+            attest = "Consumer test attestations: " + ("provided (separate from gate)" if attestations else "not provided")
             scope = sem["inputs"].get("revisions", [])
             pinned = sorted({str(x.get("repo")) for x in scope if isinstance(x, dict) and x.get("repo")})
             scope_html = "<section class='card'><h2>Analysed repository scope</h2><p>" + e(
@@ -1323,14 +1326,14 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
             unevaluated = sem.get("unevaluated", [])
             body += f"<section><h2>Insufficient evidence ({len(unevaluated)})</h2>{rows('Insufficient evidence', unevaluated)}</section>"
             published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-            pages[f"pr-impact/{key}.html"] = _layout("PR impact", "pr-impact", body, root="../", latest=None, version=None)
+            pages[f"pr-impact/{key}.html"] = _layout("PR impact", "pr-impact", body, root="../", latest=None, version=None, pr_enabled=True)
             cards.append(f"<li><a class='row-link' href='pr-impact/{key}.html'><strong>{e(slug)} #{number}</strong>"
                          f"<span class='note'> · {e(gate['result'])} · {len(consumers)} consumers</span></a></li>")
         except (ValueError, KeyError, TypeError, AttributeError, OSError, UnicodeDecodeError):
             continue
     body = "<h1>PR impact</h1><p class='note'>Read-only M2 analyses; no PR is executed or fetched by this page.</p>"
     body += "<ul class='plain'>" + "".join(cards) + "</ul>" if cards else "<p>No PR impact reports provided.</p>"
-    pages["pr-impact.html"] = _layout("PR impact", "pr-impact", body, root="", latest=None, version=None)
+    pages["pr-impact.html"] = _layout("PR impact", "pr-impact", body, root="", latest=None, version=None, pr_enabled=True)
     for key, content in published.items():
         pages[f"pr-impact/{key}.json"] = content
     pages["pr-impact/index.json"] = json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\n"
