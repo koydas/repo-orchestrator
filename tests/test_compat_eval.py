@@ -183,6 +183,11 @@ class TestPinnedSnapshot:
             (replace_text(ADT, LI, "impact: string(f.impact", "impact: stamp(f.impact"), "shape:consumer", "findings[].impact: validated as number"),
             (replace_text(ADT, LI, "    fact: string(f.fact, `${path}.fact`, 5000),", "    fact: string(f.fact, `${path}.fact`, 5000),\n    owner: string(f.owner, `${path}.owner`, 80),"), "shape:consumer", "findings[].owner: validated but not in the contract"),
             (replace_text(ADT, LI, "['config', 'variable', 'prompt', 'policy', 'external']", "['config', 'variable']"), "shape:enums", "findings[].lever.targets[].kind: external, policy, prompt"),
+            # a ?? default lets null/absence through only if the check accepts the fallback itself (#25 review)
+            (replace_text(ADT, LI, "nullable(stamp)(f.first_seen,", "stamp(f.first_seen ?? null,"), "shape:consumer", "findings[].first_seen: rejects absence"),
+            (replace_text(ADT, LI, "string(e.summary ?? ''", "string(e.summary ?? 0"), "shape:consumer", "findings[].evidence[].summary: rejects absence"),
+            (replace_text(ADT, LI, "string(e.summary ?? '', `${p}.summary`, 2000)", "string(e.summary ?? 'none', `${p}.summary`, 2)"), "shape:consumer", "findings[].evidence[].summary: rejects absence"),
+            (replace_text(ADT, LI, "lever: nullable(lever)(f.lever,", "lever: lever(f.lever ?? null,"), "shape:consumer", "findings[].lever: rejects absence"),
         ],
     )  # fmt: skip
     def test_nested_breaks_that_matching_top_level_keys_cannot_see(self, mutation, subject, expected):
@@ -296,6 +301,10 @@ class TestPinnedSnapshot:
             (replace_text(ADL, "scripts/lib/generation_core.mjs", "{ aiOutput, context, labels = [] }", "options"), "P10"),
             (replace_text("koydas/harness-bench", "src/adl.mjs", "    isTestFile: guard.isTestFile,", "    isTestFile: guard.isTestFile,\n    countTestCalls: guard.countTestCalls,"), "P10"),
             (replace_text(ADT, "docs/adr/ADR-017-loop-insights-command.md", "types, enumerations, array caps", "types"), "P9"),
+            # a ?? fallback whose value is not a literal: what the check sees is not visible (#25 review)
+            (replace_text(ADT, LI, "string(e.summary ?? ''", "string(e.summary ?? DEFAULT_SUMMARY"), "P9"),
+            # a named .map callback whose body continues past the object literal (#25 review)
+            (replace_text(ADL, FE, "pr: ev.pr ?? null, url: ev.url ?? null });", "pr: ev.pr ?? null, url: ev.url ?? null }) && {};"), "P9"),
             # a required nested object now built by a helper: its children are not visible, so neither present nor absent
             (replace_text(ADL, FE, "window: { from: stamp(window.from), to: stamp(window.to), runs: Number.isFinite(window.runs) ? window.runs : 0 },", "window: windowOf(window),"), "P9"),
         ],
@@ -619,6 +628,40 @@ class TestExtractors:
         with pytest.raises(ExtractionError):
             js_object_paths(
                 f"export function build(x) {{\n  return {body};\n}}\n", "export function build", r"return\s*\{"
+            )
+
+    @pytest.mark.parametrize(
+        ("subject", "helper", "extra", "accepted"),
+        [
+            ("v.a ?? ''", "string", ", 10", True),
+            ("v.a ?? 'too long'", "string", ", 3", False),
+            ("v.a ?? 0", "stamp", "", True),
+            ("v.a ?? 0", "string", ", 10", False),
+            ("v.a ?? null", "stamp", "", False),
+            ("v.a ?? 'warning'", "oneOf", ", ['info', 'warning']", True),
+            ("v.a ?? 'fatal'", "oneOf", ", ['info', 'warning']", False),
+            ("v.a ?? []", "array", ", 5", True),
+            ("v.a", "stamp", "", False),
+        ],
+    )
+    def test_a_default_accepts_null_and_absence_only_if_the_check_accepts_it(self, subject, helper, extra, accepted):
+        from repo_orchestrator.extract import js_validated_paths
+
+        code = f"function parse(v) {{\n  {helper}({subject}, 'a'{extra});\n}}\n"
+        helpers = {"string": "string", "stamp": "number", "oneOf": "enum", "array": "array"}
+        (row,) = js_validated_paths(code, "parse", "export", helpers, "nullable")["a"]
+        assert row.nullable is accepted
+
+    def test_a_default_that_is_not_a_literal_is_unsupported(self):
+        from repo_orchestrator.extract import ExtractionError, js_validated_paths
+
+        with pytest.raises(ExtractionError, match="not a literal"):
+            js_validated_paths(
+                "function parse(v) {\n  stamp(v.a ?? NOW, 'a');\n}\n",
+                "parse",
+                "export",
+                {"stamp": "number"},
+                "nullable",
             )
 
     def test_export_signatures_of_every_supported_shape(self):

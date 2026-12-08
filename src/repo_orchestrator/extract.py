@@ -880,7 +880,12 @@ def _named_arrow_object(text: str, name: str) -> str:
     m = _ARROW_OBJECT.match(rest)
     if m is None:
         raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"map callback {name!r} is not an arrow returning an object")
-    return rest[m.end() : _skip_balanced(rest, m.end())]
+    end = _skip_balanced(rest, m.end())
+    # the literal is the whole body only if the declaration ends right after it (an explicit `;`: without one, the next
+    # line may continue the expression)
+    if not re.match(r"\s*\)[ \t]*;", rest[end:]):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"map callback {name!r}: body is not a single object literal")
+    return rest[m.end() : end]
 
 
 def _object_paths(text: str, obj: str, prefix: str, out: dict[str, str], depth: int) -> None:
@@ -972,6 +977,40 @@ class Validated:
     quote: str
 
 
+_NUMBER_LITERAL = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def _fallback_accepted(subject: str, kind: str, enum: tuple[str, ...] | None, cap: str | None, where: str) -> bool:
+    """Whether ``subject ?? fallback`` lets null and absence through: only if the check accepts the fallback literal.
+
+    No ``??``: False. A fallback that is not a literal is unsupported (its value is not visible), never assumed accepted.
+    """
+    if "??" not in subject:
+        return False
+    parts = subject.split("??")
+    if len(parts) != 2:
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: chained ?? defaults")
+    fallback = parts[1].strip()
+    if fallback in ("null", "undefined"):
+        return False  # the check sees null: the declared nullable helper is the only accepted form
+    if fallback[:1] in "'\"":
+        value = _strings(f"[{fallback}]", 0, where)
+        if len(value) != 1:
+            raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: ?? fallback is not one string literal")
+        if kind == "enum":
+            return enum is not None and value[0] in enum
+        if kind != "string":
+            return False
+        return cap is None or not cap.isdigit() or len(value[0]) <= int(cap)
+    if _NUMBER_LITERAL.fullmatch(fallback):
+        return kind == "number"
+    if re.fullmatch(r"\[\s*\]", fallback):
+        return kind == "array"
+    if re.fullmatch(r"\{\s*\}", fallback):
+        return kind == "object"
+    raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: ?? fallback {fallback!r} is not a literal")
+
+
 def _function_body(t: str, name: str) -> tuple[list[str], int, int]:
     found = list(re.finditer(rf"^(?:export\s+)?function\s+{re.escape(name)}\s*(?=\()", t, re.MULTILINE))
     if len(found) != 1:
@@ -1017,7 +1056,8 @@ def js_validated_paths(
     ``entry`` is the validating function; ``root`` the path label it gives the whole document (its own calls on ``root`` are
     the document itself). ``helpers`` maps a declared helper name to the type it accepts (``string``, ``number``, ``object``,
     ``array``, ``enum``); ``enum`` helpers take the accepted values as their third argument, a ``const`` string array of the
-    file or an inline one. ``nullable(helper)(…)`` accepts null; a ``??`` default in the subject accepts null and absence.
+    file or an inline one. ``nullable(helper)(…)`` accepts null; a ``??`` default in the subject accepts null and absence
+    only if the check accepts the fallback literal (a non-literal fallback is unsupported).
     Another function of the file called as ``fn(subject, path)`` is a nested validator of an object: its own calls are read
     with ``path`` bound to the path of that call. A path that cannot be resolved to a literal is unsupported, never skipped.
     """
@@ -1077,7 +1117,8 @@ def js_validated_paths(
                     continue
                 path = _resolve_path(args[1], scope, where)
                 kind, enum = "object", None
-                queue.append((helper, path, is_nullable or "??" in args[0]))
+                lets_through = is_nullable or _fallback_accepted(args[0], kind, enum, None, where)
+                queue.append((helper, path, lets_through))
             else:
                 if len(args) < 2:
                     raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: {helper} call without a path")
@@ -1093,7 +1134,8 @@ def js_validated_paths(
                         enum = tuple(js_string_array(text, values).value)
                     else:
                         raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: accepted values are not a list")
-            defaulted = "??" in args[0]
+            cap = args[2].strip() if kind == "string" and len(args) > 2 else None
+            defaulted = _fallback_accepted(args[0], kind, enum, cap, where)
             # a check on a nested validator's own value runs only past its caller's null guard: it rejects nothing the
             # guard accepts
             inherited = guarded and path == bound
