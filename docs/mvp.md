@@ -16,6 +16,12 @@ The first release is a **read-only, on-demand analyzer** of a small, declared se
 | GitHub access | Read-only token |
 | LLM | Only from M3, only in the Investigator, only for P7 and intent proposals; **implemented**: opt-in `scan --investigate`, one component, budgets as code constants |
 
+## Approved scope amendment (#22)
+
+The six-repository configuration and historical evaluation remain the default. The owner approved an **explicit opt-in M1 extension** on 2026-12-08: eight analyzed public repositories, adding `harness-bench` and `repo-orchestrator` itself, with R12 (runtime named exports), R5.orchestrator (tooling adoption) and R13 (conceptual reference). P8 is deterministic and runs only in this profile; P6 is reused. R11 and R13 have no policy. See [expanded scope](m1/expanded-scope.md) for authority, pinned evidence and limitations.
+
+No ADR status changes, additional permissions, model calls, runtime dependencies or M4/M5 capabilities are authorized by this amendment.
+
 ## Milestones
 
 | Milestone | Delivers | Exit criteria |

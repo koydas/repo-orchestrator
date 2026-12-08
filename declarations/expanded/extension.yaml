@@ -1,0 +1,61 @@
+# Explicit, owner-approved M1 scope amendment (#22). The six-repository profile is untouched.
+version: 1
+enable: [orchestrator]
+repositories:
+  - {id: bench, slug: koydas/harness-bench, scope: primary}
+relationships:
+  - id: R12
+    baseline: R12
+    type: runtime_contract
+    source: adl
+    target: bench
+    origin: declared
+    description: "Harness Bench imports internal ADL modules from its checkout; compatibility is evaluated only at the selected revisions."
+    evidence: "bench@fb3962fbbb721ad289416d1f7632fc3ace35c079 src/adl.mjs:15-22,27-59; docs/adr/0001-drive-autonomous-dev-loop-from-outside.md:20-25,40-42; docs/REPRODUCIBILITY.md:9-12,28-43; adl@488995bb19ac1f36d20706c904c03636dab92813 scripts/lib/{generation_core,output_writer,eval_grader,review_evidence,autofix_guard}.mjs"
+    anchors:
+      - {repo: bench, path: src/adl.mjs, role: consumer}
+      - {repo: adl, path: scripts/lib/generation_core.mjs, role: provider}
+      - {repo: adl, path: scripts/lib/output_writer.mjs, role: provider}
+      - {repo: adl, path: scripts/lib/eval_grader.mjs, role: provider}
+      - {repo: adl, path: scripts/lib/review_evidence.mjs, role: provider}
+      - {repo: adl, path: scripts/lib/autofix_guard.mjs, role: provider}
+    contract:
+      adl_exports:
+        adapter: src/adl.mjs
+        modules: [generation_core.mjs, output_writer.mjs, eval_grader.mjs, review_evidence.mjs, autofix_guard.mjs]
+  - id: R5.orchestrator
+    baseline: R5
+    type: tooling_adoption
+    source: adt
+    target: orchestrator
+    origin: declared
+    description: "Repo Orchestrator declares the AI Dev Tools plugin and is listed as an adopter."
+    evidence: "adt@9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7 docs/consumer-repos.md:73-82; docs/adr/ADR-018-consumer-repo-adoption.md:12-25; orchestrator@5f0c7ab4fb694dc672bd3973c42000969895a7d3 .claude/settings.json:1-10; docs/adr/0010-claude-code-toolbox-adoption.md:12-15"
+    anchors:
+      - {repo: orchestrator, path: .claude/settings.json, role: adopter}
+      - {repo: adt, path: docs/consumer-repos.md, role: registry}
+  - id: R13
+    baseline: R13
+    type: conceptual
+    source: orchestrator
+    target: ap
+    origin: declared
+    description: "Agent Patterns cites the isolated S0 spike as reference evidence only; no runtime implementation claim or policy."
+    evidence: "ap@56b3811d46714c925bdbfa517da68fb267c57614 README.md:51; patterns/resumable-approval-gate/README.md:28,60; orchestrator@5f0c7ab4fb694dc672bd3973c42000969895a7d3 prototypes/langgraph-spike/docs/results.md; docs/adr/0005-langgraph-for-investigation-workflows-only.md"
+policies:
+  P8:
+    authority:
+      - {repo: bench, path: docs/adr/0001-drive-autonomous-dev-loop-from-outside.md, quote: "ADL is a library here, not a host"}
+      - {repo: bench, path: docs/adr/0001-drive-autonomous-dev-loop-from-outside.md, quote: "not a published API"}
+sets:
+  expanded:
+    description: "Independent eight-repository evaluation snapshot, 2026-12-08; not a historical harness experiment"
+    revisions:
+      adl: 488995bb19ac1f36d20706c904c03636dab92813
+      adt: 9fbbc90ae3c4f836c4a4948cb2d6c3adf50d78d7
+      ap: 56b3811d46714c925bdbfa517da68fb267c57614
+      bench: fb3962fbbb721ad289416d1f7632fc3ace35c079
+      orchestrator: 5f0c7ab4fb694dc672bd3973c42000969895a7d3
+      profile: caae86e8ae0a2bf42b9797cbe92f01cd4ed0d644
+      homelab: 32a10fb034ba3491dffb5ed45a863bd86ddfe836
+      chat: 7e249bb63f98f5798569e5b05a48c4b4363e86ba

@@ -22,7 +22,7 @@ flowchart LR
     cs --> imp
     grf --> imp["C4 Impact analyzer<br/>anchor · request · reference · authority<br/>one hop · impact class by type"]
     imp -- "touched relationships only" --> eng
-    col -- "base snapshot" --> eng["C3 Policy engine P1-P6<br/>evaluate on base and on head"]
+    col -- "base snapshot" --> eng["C3 Policy engine P1-P6 (+ P8 opt-in)<br/>evaluate on base and on head"]
     col -- "head snapshot" --> eng
     eng --> dlt["Delta by fingerprint<br/>introduced · pre-existing ·<br/>resolved · undetermined"]
     dlt --> rep["PR report (C7)<br/>semantic + digest · execution"]

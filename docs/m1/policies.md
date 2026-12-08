@@ -1,6 +1,6 @@
 # Policies
 
-Six deterministic policies. (P7, the reasoning-assisted seventh, is not part of M1: it runs only under `scan --investigate`, see [M3](../m3/README.md#candidates-and-p7).) A policy is a plain Python module with typed metadata and four functions; there is no DSL and nothing is evaluated from configuration text. **No policy, no finding.**
+Six baseline deterministic policies, with optional P8 in the expanded profile. (P7, the reasoning-assisted seventh, is not part of M1: it runs only under `scan --investigate`, see [M3](../m3/README.md#candidates-and-p7).) A policy is a plain Python module with typed metadata and four functions; there is no DSL and nothing is evaluated from configuration text. **No policy, no finding.**
 
 ## Interface
 
@@ -43,6 +43,7 @@ Severity is derived, never chosen per finding: `breaks` → high, `falsifies` �
 | **P4** Shared resource allocation | relationship_type `shared_resource` | R8 | breaks → high | `address:<ip>`, `pool`, `claim-site:…` |
 | **P5** Cross-repository references | global | R1.*, R9 | falsifies → medium | `ref:<blob\|tree>:<repo>:<path>`, `source:…` |
 | **P6** Tooling adoption | relationship_type `tooling_adoption` | R5.* | outdates → medium | `plugin_keys`, `file_identity`, `adopter_table` |
+| **P8** ADL named exports (expanded only) | relationship (R12) | R12 | breaks → high | `exports:<module>` |
 
 R4, R6, R10 (declared, no M1 policy), R11 and `R5.fullstack-pilot` / `R5.sync-engine` (outside the six repositories) are listed in the report's coverage table with the reason they are not evaluated.
 
@@ -73,3 +74,7 @@ In the `living` sources of a relationship, finds `https://github.com/<other>/(bl
 ### P6 — tooling adoption
 
 For each adopter (target of an `R5.*` edge): (1) `plugin_keys`: `extraKnownMarketplaces` and `enabledPlugins` equal the declared values exactly (JSON `true` is not `1`); (2) `file_identity`: other top-level keys such as `permissions` and `hooks` are reported per the `file_identity` parameter, and with the baseline value `undecided` as a `policy_clarification` (Q3, baseline N2); (3) `adopter_table`: the adopter appears in the registry table of `ai-dev-tools` with exactly the skills found under `.claude/skills/*/SKILL.md`. Edges with `applicability: undetermined` (`ollama-chat`, `gitops-homelab`, Q1/H1) can only produce a `policy_clarification` or `consistent`, never a finding, and are not checked against the table.
+
+### P8 — ADL named exports (expanded profile only)
+
+Reads the explicit dynamic-import binding array and returned adapter properties of Harness Bench `src/adl.mjs` as text. For each declared module in ADL `scripts/lib/`, checks that the member names actually consumed by the adapter are a subset of its direct named ESM declarations. Additional provider exports are allowed. The contract authority is the bench's ADR-0001, which explicitly describes the dependency as an internal, unpublished API; a missing export is a break risk **at the compared commits**, not a requirement for ADL to maintain a public API or for the bench to use HEAD. Unsupported shapes, changed module sets and unavailable artifacts are `cannot_evaluate`, never a pass. This does not validate signatures, semantics, transitive imports, configuration or run the benchmark. See [expanded scope](expanded-scope.md).

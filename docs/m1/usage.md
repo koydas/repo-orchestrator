@@ -35,6 +35,16 @@ repo-orchestrator scan --revisions baseline --offline --cache-dir tests/fixtures
 repo-orchestrator scan --output-dir reports/
 ```
 
+## Expanded scan (opt-in)
+
+```bash
+repo-orchestrator validate --declarations declarations/expanded
+repo-orchestrator scan --declarations declarations/expanded --revisions expanded --offline \
+    --cache-dir tests/fixtures/expanded --as-of 2026-12-08 --no-store --output-dir /tmp/m1-expanded
+```
+
+Omit `--offline` and use `--revisions head` for an explicitly requested read-only comparison of current revisions. The default six-repository scan and its scheduled-free workflow remain unchanged. Use a separate state database for the expanded scope if persisting results; the historical example uses `--no-store`. No M3 claims are added by the extension. See [expanded scope](expanded-scope.md).
+
 ## Exit codes
 
 | Code | Meaning |
@@ -46,7 +56,7 @@ repo-orchestrator scan --output-dir reports/
 
 ## GitHub access
 
-Public repositories work without a token (60 requests per hour); a scan needs about 50, so set a token for repeated runs. `GITHUB_TOKEN` or `GH_TOKEN` is read if present and sent as a bearer header. **No write scope is needed or used**: a fine-grained token with *Contents: read* on the analyzed repositories is enough. The client issues `GET` requests only, to four endpoints (`/repos/{slug}`, `/repos/{slug}/commits/{ref}`, `/repos/{slug}/git/trees/{sha}?recursive=1`, `/repos/{slug}/git/blobs/{id}`). Transient failures (network errors, 5xx, 429, rate-limit 403) are retried up to 4 attempts with exponential backoff, honouring `Retry-After` up to 30 s; permanent errors are not retried. A private repository is refused (baseline Q6).
+Public repositories work without a token (60 requests per hour); a scan needs about 50, so set a token for repeated runs. The expanded profile can exceed the anonymous budget on a cold cache (68 requests in the simulated HTTP replay); use a read-only token or the committed offline fixture. `GITHUB_TOKEN` or `GH_TOKEN` is read if present and sent as a bearer header. **No write scope is needed or used**: a fine-grained token with *Contents: read* on the analyzed repositories is enough. The client issues `GET` requests only, to four endpoints (`/repos/{slug}`, `/repos/{slug}/commits/{ref}`, `/repos/{slug}/git/trees/{sha}?recursive=1`, `/repos/{slug}/git/blobs/{id}`). Transient failures (network errors, 5xx, 429, rate-limit 403) are retried up to 4 attempts with exponential backoff, honouring `Retry-After` up to 30 s; permanent errors are not retried. A private repository is refused (baseline Q6).
 
 The cache directory is safe to delete; it only saves requests.
 

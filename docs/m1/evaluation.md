@@ -44,6 +44,10 @@ Further suites (all offline):
 | `test_cli.py` | Exit codes 0–3, outputs, offline use, configuration errors |
 | `test_docs.py`, `test_architecture_constraints.py` | Links, anchors, diagrams, ADR index and statuses, scope statements, documented options, exit codes, causes, JSON field names, the example report; no S0/LangGraph/LLM import, no dynamic execution, GET only, I/O only in the collector |
 
+## Expanded evaluation (#22)
+
+A separate eight-repository fixture at `tests/fixtures/expanded/` uses the `expanded` profile and pinned set. It does not replace this historical dataset or the M2/M3 replays. See [expanded scope](expanded-scope.md) for reproduction, controls and results. Run `pytest tests/test_expanded_eval.py -v` for the new dataset.
+
 ## Results
 
 Recorded on 2026-11-02, Python 3.13 (CI also runs 3.11):

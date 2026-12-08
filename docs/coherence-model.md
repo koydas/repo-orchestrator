@@ -142,7 +142,7 @@ The rule is a parameter of the policy, reviewed like any declaration. **M1** imp
 
 ## MVP policy catalog
 
-Seven policies, six deterministic. Detailed scope and milestones in [mvp.md](mvp.md).
+Seven baseline policies, six deterministic; the opt-in expanded M1 scope adds deterministic P8. Detailed scope and milestones in [mvp.md](mvp.md).
 
 | ID | Policy | Scope | Check | Relationship(s) | Authority |
 |---|---|---|---|---|---|
@@ -153,9 +153,10 @@ Seven policies, six deterministic. Detailed scope and milestones in [mvp.md](mvp
 | P5 | References from one analyzed repository to a file of another resolve at the target snapshot | global | deterministic | R9 and every documentary edge | This repository, [ADR-0001](adr/0001-cross-repository-coherence-as-product-boundary.md) |
 | P6 | Repositories in the plugin-adoption scope declare the two plugin keys identically, and appear in the adopter table with their skills | relationship_type (`tooling_adoption`) | deterministic, with exceptions | R5 | `ai-dev-tools` ADR-018 |
 | P7 | Qualitative descriptive claims in the profile (for example "12 extracted from the two repos above") agree with the described repository's own statements | repository (`koydas`) | reasoning-assisted | R1, R4 | `koydas CLAUDE.md:3` |
+| P8 | Direct named ESM exports required by the Harness Bench adapter exist at the compared ADL revision; no stable API or behavioral compatibility claim | relationship | deterministic | R12 (expanded only) | Harness Bench ADR-0001 §§1, Consequences |
 
 P6 is deliberately the policy with open questions (baseline Q1, Q3): it exercises `undetermined` intent, exceptions and policy conflicts on real data.
 
-**M1 status.** P1–P6 are implemented at version 1.0.0 ([policies](m1/policies.md)). **M3 status.** P7 is implemented at version 1.0.0 as a `reasoning_assisted` policy under `scan --investigate` ([M3](m3/README.md#candidates-and-p7)): its parameters are declared in `declarations/investigation.yaml` (the claim H2 and the intent reviews of H1), a deterministic pre-filter selects the candidate, the Investigator proposes, and the claim is `confirmed` only through an entailment check the policy declares or a human; H2 declares none, so it ends in `needs_validation` or `insufficient_evidence`. Declaring a new claim is a reviewed change to that file. Ambiguous applicability is a distinct outcome, `policy_clarification` (N2 and H1 on the baseline), not a weak finding. The policy-conflict path (precedence rule 1) and expiring exceptions are implemented and exercised by the offline suite on synthetic declarations, because the pinned baseline needs neither.
+**M1 status.** P1–P6 and expanded-only P8 are implemented at version 1.0.0 ([policies](m1/policies.md)). **M3 status.** P7 is implemented at version 1.0.0 as a `reasoning_assisted` policy under `scan --investigate` ([M3](m3/README.md#candidates-and-p7)): its parameters are declared in `declarations/investigation.yaml` (the claim H2 and the intent reviews of H1), a deterministic pre-filter selects the candidate, the Investigator proposes, and the claim is `confirmed` only through an entailment check the policy declares or a human; H2 declares none, so it ends in `needs_validation` or `insufficient_evidence`. Declaring a new claim is a reviewed change to that file. Ambiguous applicability is a distinct outcome, `policy_clarification` (N2 and H1 on the baseline), not a weak finding. The policy-conflict path (precedence rule 1) and expiring exceptions are implemented and exercised by the offline suite on synthetic declarations, because the pinned baseline needs neither.
 
-**M2 status.** The policies are unchanged. A pull request analysis evaluates the policies of the touched relationships on the PR base and head and labels each finding `introduced`, `pre-existing`, `resolved` or `undetermined` ([ADR-0013](adr/0013-m2-pr-impact-contracts.md)); `cannot_evaluate` on either side is never `introduced` or `resolved`.
+**M2 status.** The same deterministic policies of the selected profile are reused. A pull request analysis evaluates the policies of the touched relationships on the PR base and head and labels each finding `introduced`, `pre-existing`, `resolved` or `undetermined` ([ADR-0013](adr/0013-m2-pr-impact-contracts.md)); `cannot_evaluate` on either side is never `introduced` or `resolved`.

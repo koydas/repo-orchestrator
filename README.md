@@ -8,6 +8,8 @@
 
 Repositories that are developed independently still make claims about each other. A consumer pins a producer's schema version. A deployment repository serves the model tags an application hard-codes. A profile states how many ADRs another repository holds. A toolbox decides how every consumer must declare it. Each repository's CI and reviewers check the repository they run in; **nothing checks the claims between them**.
 
+An [opt-in expanded M1 profile](docs/m1/expanded-scope.md) also evaluates the eight-repository ecosystem, including Harness Bench and Repo Orchestrator, without changing the historical baseline.
+
 This is not hypothetical. Reading six public `koydas` repositories at fixed commits ([ecosystem baseline](docs/research/ecosystem-baseline.md)) found, among others:
 
 - the profile README describing `agent-patterns` as having **17** patterns when it has **20**, despite the profile's own rule that descriptions must match the described repositories;
@@ -46,8 +48,8 @@ The table states the **intent**; the *Implemented* column says what exists today
 
 | Capability | Intent | Implemented |
 |---|---|---|
-| Relationship model | Typed edges between repositories (runtime contract, deployment, shared resource, tooling adoption, documentary, conceptual), declared by humans, with optional proposals from observers | **Implemented** for declared edges (R1–R11); observers and proposals: no |
-| Coherence policies | A divergence is a finding only if a policy with a named authority says it matters; intentional divergence is recorded as an expiring exception | **Implemented**: P1–P6, precedence, exceptions, policy conflicts, policy questions; **P7 (M3)**: a reasoning-assisted policy for declared qualitative claims (H2) |
+| Relationship model | Typed edges between repositories (runtime contract, deployment, shared resource, tooling adoption, documentary, conceptual), declared by humans, with optional proposals from observers | **Implemented** for declared edges (R1–R11; additional edges in the expanded profile); observers and proposals: no |
+| Coherence policies | A divergence is a finding only if a policy with a named authority says it matters; intentional divergence is recorded as an expiring exception | **Implemented**: P1–P6 (plus P8 in the expanded profile), precedence, exceptions, policy conflicts, policy questions; **P7 (M3)**: a reasoning-assisted policy for declared qualitative claims (H2) |
 | Deterministic checks first | Versions, tags, addresses, counts and references are compared in code; an LLM investigates only what code cannot decide | **Implemented**: M1 and M2 contain no LLM; M3 adds exactly one LLM-calling component (the Investigator), opt-in, whose proposals code verifies |
 | Evidence | Every finding cites both repositories at pinned commits, with quotes verified in code; authentic evidence and a validated conclusion are separate statuses, so a verified quote never confirms a claim on its own | **Implemented**: `verified` / `validated_by_check` for deterministic checks; M3 adds `supported` / `unverified` / `refuted`, `validated_by_human`, located exact-match quote verification and entailment checks |
 | PR impact | For a pull request, which other repositories it can break, falsify or outdate, and whether it introduces or resolves a finding | **Implemented (M2)**: `analyze-pr`, base and head snapshots, one hop, impact class by relationship type, `introduced` / `pre-existing` / `resolved` / `undetermined` by fingerprint; pre-existing never fails the gate; U1–U5 replayed as PRs ([evaluation](docs/m2/evaluation.md)) |
