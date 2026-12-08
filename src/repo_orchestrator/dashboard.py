@@ -1281,6 +1281,33 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
             consumers = sorted({r for x in impact for r in x.get("affected_repos", []) if isinstance(r, str)})
             evidence = sem.get("executable_verification")
             attest = "Consumer test attestations: " + ("provided (separate from gate)" if evidence else "not provided")
+            scope = sem["inputs"].get("revisions", [])
+            pinned = sorted({str(x.get("repo")) for x in scope if isinstance(x, dict) and x.get("repo")})
+            scope_html = "<section class='card'><h2>Analysed repository scope</h2><p>" + e(
+                ", ".join(pinned) if pinned else "Revision scope not recorded"
+            ) + "</p><p class='note'>Scope is taken from this report, not inferred from the current profile. "
+            "The historical six-repository benchmark is separate from the opt-in expanded profile.</p></section>"
+            contracts = {"R2": "ADL → AI Dev Tools · findings.json", "R12": "ADL → Harness Bench · consumed interfaces"}
+            contract_rows = []
+            for entry in impact:
+                rid = str(entry.get("relationship_id", entry.get("id", "")))
+                if rid in contracts:
+                    contract_rows.append("<li><strong>" + e(contracts[rid]) + "</strong> · " +
+                                         e(", ".join(entry.get("affected_repos", []))) + "</li>")
+            contract_html = ("<section class='card'><h2>Consumer contracts</h2><ul>" +
+                             "".join(contract_rows) + "</ul></section>") if contract_rows else ""
+            evidence_html = ""
+            if isinstance(evidence, dict):
+                checks = evidence.get("relationships", [])
+                att_rows = evidence.get("attestations", [])
+                evidence_html = "<section class='card'><h2>Executable verification (non-gating)</h2>"
+                for check in checks if isinstance(checks, list) else []:
+                    if isinstance(check, dict):
+                        evidence_html += "<p>" + e(check.get("relationship_id")) + " · " + e(check.get("check")) +                                          " · " + e(check.get("result", check.get("status", "not provided"))) + "</p>"
+                for att in att_rows if isinstance(att_rows, list) else []:
+                    if isinstance(att, dict):
+                        evidence_html += "<p>" + e(att.get("check", att.get("name"))) + " · " +                                          e(att.get("match")) + " · " + e(att.get("result", "no result")) +                                          " · log verified: " + e(att.get("log_verified", False)) + "</p>"
+                evidence_html += "<p class='note'>Attestations never change the static gate or exit code.</p></section>"
             body = (
                 f"<div class='card'><h1>{e(slug)} #{number}</h1>"
                 f"<p>Gate: <strong>{e(gate['result'])}</strong> · {e(sem['run_status'])} run</p>"
@@ -1288,6 +1315,7 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                 f"<p>Consumers affected: {e(', '.join(consumers) or 'none declared')}</p>"
                 f"<p class='note'>{e(attest)}. Static results and executable evidence are distinct.</p></div>"
             )
+            body += scope_html + contract_html + evidence_html
             for label, field in (("Introduced breakages", "introduced"), ("Undetermined", "undetermined"),
                                  ("Pre-existing findings", "pre_existing"), ("Resolved", "resolved")):
                 body += f"<section><h2>{label} ({len(groups[field])})</h2>{rows(label, groups[field])}</section>"
