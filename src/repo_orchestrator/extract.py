@@ -923,6 +923,14 @@ def _object_paths(text: str, obj: str, prefix: str, out: dict[str, str], depth: 
         _object_paths(text, body, f"{path}[].", out, depth + 1)
 
 
+def _whole_statement(t: str, end: int, closers: str, where: str) -> None:
+    """The literal ending at ``end`` is the whole value: only ``closers`` (e.g. ``)`` of a wrapping call) and an explicit
+    ``;`` may follow. Anything else (an operator, a method call, a line the expression may continue on) changes the value
+    in a way these extractors do not follow: unsupported, never read as the literal."""
+    if not re.match(rf"\s*{re.escape(closers)}[ \t]*;" if closers else r"\s*;", t[end:]):
+        raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: the literal is not the whole expression")
+
+
 def js_object_paths(text: str, after: str, literal: str) -> Extracted:
     """Every nested key path an object literal emits: ``window.runs``, ``findings[]`` (the items of a ``.map`` whose callback
     returns an object literal, inline or a ``const`` arrow of the same file), ``findings[].evidence[].run_id``. Values are
@@ -930,6 +938,7 @@ def js_object_paths(text: str, after: str, literal: str) -> Extracted:
     of another shape are unsupported, never skipped."""
     live = mask_comments(text)
     open_idx, end, _ = _literal(live, after, literal)
+    _whole_statement(live, end, "", f"object literal {literal!r}")
     out: dict[str, str] = {}
     _object_paths(live, live[open_idx:end], "", out, 0)
     return Extracted(
@@ -950,6 +959,7 @@ def js_string_array(text: str, name: str) -> Extracted:
             Cause.LOCATOR_NO_MATCH if not found else Cause.LOCATOR_AMBIGUOUS, f"const {name} found {len(found)} times"
         )
     values = _strings(live, found[0].end(), name)
+    _whole_statement(live, _skip_balanced(live, found[0].end()), "", f"const {name}")
     line = _line_at(text, found[0].start())
     return Extracted(values, text.splitlines()[line - 1], line, line, _ext("js_string_array"))
 
@@ -1129,6 +1139,10 @@ def js_validated_paths(
                         raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: {helper} without accepted values")
                     values = args[2]
                     if values.startswith("["):
+                        if _skip_balanced(values, 0) != len(values):
+                            raise ExtractionError(
+                                Cause.UNSUPPORTED_SYNTAX, f"{where}: accepted values are not one array literal"
+                            )
                         enum = _strings(values, 0, where)
                     elif re.fullmatch(_IDENT, values):
                         enum = tuple(js_string_array(text, values).value)
@@ -1232,7 +1246,8 @@ def js_export_signatures(text: str) -> dict[str, Extracted]:
             frozen = re.match(r"Object\.freeze\(\s*(?=\{)", rest)
             obj_at = frozen.end() if frozen else (0 if rest.startswith("{") else -1)
             if obj_at >= 0:
-                entries, _ = _top_level_entries(rest, obj_at)
+                entries, obj_end = _top_level_entries(rest, obj_at)
+                _whole_statement(rest, obj_end, ")" if frozen else "", where)
                 sig = Signature("object", members=tuple(_entry_key_value(e)[0] for e in entries))
             else:
                 sig = Signature("value")

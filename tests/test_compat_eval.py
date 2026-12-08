@@ -303,6 +303,11 @@ class TestPinnedSnapshot:
             (replace_text(ADT, "docs/adr/ADR-017-loop-insights-command.md", "types, enumerations, array caps", "types"), "P9"),
             # a ?? fallback whose value is not a literal: what the check sees is not visible (#25 review)
             (replace_text(ADT, LI, "string(e.summary ?? ''", "string(e.summary ?? DEFAULT_SUMMARY"), "P9"),
+            # a literal followed by an operation: its resulting value is not visible (#25 review)
+            (replace_text(ADT, LI, SEVERITIES, "const SEVERITIES = ['info', 'warning', 'critical'].filter((x) => x !== 'info');"), "P9"),
+            (replace_text(ADT, LI, "['config', 'variable', 'prompt', 'policy', 'external']", "['config', 'variable', 'prompt', 'policy', 'external'].slice(1)"), "P9"),
+            (replace_text(ADL, FE, "    gaps: (diagnosis?.gaps ?? []).map((g) => ({ id: g.id, title: g.title, detail: g.detail })),\n  };", "    gaps: (diagnosis?.gaps ?? []).map((g) => ({ id: g.id, title: g.title, detail: g.detail })),\n  } && {};"), "P9"),
+            (replace_text(ADL, "scripts/lib/eval_grader.mjs", "export const GRADER_FAILURES = Object.freeze({", "export const GRADER_FAILURES = Object.freeze({}) && Object.freeze({"), "P10"),
             # a named .map callback whose body continues past the object literal (#25 review)
             (replace_text(ADL, FE, "pr: ev.pr ?? null, url: ev.url ?? null });", "pr: ev.pr ?? null, url: ev.url ?? null }) && {};"), "P9"),
             # a required nested object now built by a helper: its children are not visible, so neither present nor absent
