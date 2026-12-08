@@ -106,3 +106,9 @@ repo-orchestrator dashboard --reports reports --pr-reports pr-analyses --out _si
 The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
 
 This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged. The existing GitHub Pages workflow currently supplies only M1 reports, so publishing M2 results requires an explicit report-input and retention decision; this change does not silently introduce PR scans, write permissions or a new scheduled job.
+
+### #22–#23 coverage and publication boundary
+
+The opt-in PR view displays the **actual revisions in each report**, rather than assuming that all analyses use the eight-repository profile. This keeps the six-repository historical baseline distinct. For touched relationships R2 and R12, it labels the ADL → AI Dev Tools `findings.json` contract and ADL → Harness Bench consumed-interface contract. It shows per-check attestation match, result and log-verification state, separately from the static gate.
+
+**Publication is not automatic yet.** The existing Pages workflow builds from M1 report history and does not accept M2 inputs. A local/manual preview can be built from previously generated M2 JSON using `--pr-reports`; this does not publish anything. Before enabling public M2 publication, a follow-up must define a bounded input source, validate and retain PR report history, and preserve the existing M1 manifest and permissions. No new scan trigger or Pages permission is introduced in this PR.
