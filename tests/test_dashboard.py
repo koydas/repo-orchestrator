@@ -712,15 +712,30 @@ def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
     source.mkdir()
     sem = {
         "kind": "pr_impact",
-        "inputs": {"revisions": [{"repo": "adl"}, {"repo": "adt"}, {"repo": "bench"}], "pull_request": {"slug": "koydas/autonomous-dev-loop", "number": 42,
-                                    "base_sha": "a" * 40, "head_sha": "b" * 40}},
+        "inputs": {
+            "revisions": [{"repo": "adl"}, {"repo": "adt"}, {"repo": "bench"}],
+            "pull_request": {
+                "slug": "koydas/autonomous-dev-loop",
+                "number": 42,
+                "base_sha": "a" * 40,
+                "head_sha": "b" * 40,
+            },
+        },
         "gate": {"result": "fail"},
-        "executable_verification": {"relationships": [{"relationship_id": "R2", "check": "findings-roundtrip", "result": "pass"}], "attestations": [{"check": "findings-roundtrip", "match": "head", "result": "pass", "log_verified": True}]},
+        "executable_verification": {
+            "relationships": [{"relationship_id": "R2", "check": "findings-roundtrip", "result": "pass"}],
+            "attestations": [{"check": "findings-roundtrip", "match": "head", "result": "pass", "log_verified": True}],
+        },
         "run_status": "complete",
         "impact": [{"relationship_id": "R2", "affected_repos": ["adt"]}],
-        "findings": {"introduced": [{"relationship_id": "R2", "policy_id": "P9",
-                                      "reason": "severity renamed", "affected_repos": ["adt"]}],
-                     "pre_existing": [], "resolved": [], "undetermined": []},
+        "findings": {
+            "introduced": [
+                {"relationship_id": "R2", "policy_id": "P9", "reason": "severity renamed", "affected_repos": ["adt"]}
+            ],
+            "pre_existing": [],
+            "resolved": [],
+            "undetermined": [],
+        },
         "unevaluated": [],
     }
     sem["result_digest"] = digest(sem)
@@ -755,4 +770,4 @@ def test_pr_impact_rejects_tampered_semantics(tmp_path: Path):
     write(source, "tampered.json", {"semantic": {"kind": "pr_impact", "result_digest": "bad"}, "execution": {}})
     pages = _pr_impact_pages(source)
     assert "No PR impact reports provided" in pages["pr-impact.html"]
-    assert len(pages) == 1
+    assert set(pages) == {"pr-impact.html", "pr-impact/index.json"}
