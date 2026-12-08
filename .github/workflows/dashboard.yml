@@ -17,6 +17,10 @@ on:
         type: choice
         options: [none, baseline, live]
         default: none
+      pr_report:
+        description: "Optional tracked repository path to an existing M2 pr-impact.json report (no analysis is run)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -49,7 +53,7 @@ jobs:
         env:
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          mkdir -p _reports
+          mkdir -p _reports _pr_reports
           if curl -fsS --max-time 30 "$SITE/reports/index.json" -o "$RUNNER_TEMP/manifest.json"; then
             for f in $(jq -r '.reports[]' "$RUNNER_TEMP/manifest.json"); do
               if [[ "$f" =~ ^[0-9a-f]{32}\.json$ ]]; then
@@ -61,6 +65,45 @@ jobs:
           else
             echo "no published history yet"
           fi
+      - name: Restore published M2 PR report history
+        env:
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          if curl -fsS --max-time 30 "$SITE/pr-impact/index.json" -o "$RUNNER_TEMP/pr-manifest.json"; then
+            jq -e '.schema_version == 1 and (.reports | type == "array")' "$RUNNER_TEMP/pr-manifest.json"
+            while IFS= read -r f; do
+              if [[ "$f" =~ ^[0-9a-f]{32}\\.json$ ]]; then
+                curl -fsS --max-time 30 "$SITE/pr-impact/$f" -o "_pr_reports/$f" || {
+                  echo "failed to restore M2 history: $f" >&2; exit 1;
+                }
+              else
+                echo "invalid M2 manifest entry: $f" >&2; exit 1
+              fi
+            done < <(jq -r '.reports[]' "$RUNNER_TEMP/pr-manifest.json")
+          else
+            echo "no published M2 history yet"
+          fi
+      - name: Include an existing, tracked M2 report (manual only)
+        if: inputs.pr_report != ''
+        env:
+          PR_REPORT: ${{ inputs.pr_report }}
+        run: |
+          python - <<'PY'
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+          p = pathlib.Path(os.environ["PR_REPORT"])
+          root = pathlib.Path.cwd().resolve()
+          resolved = p.resolve()
+          if not resolved.is_relative_to(root) or not resolved.is_file() or p.suffix != ".json":
+              raise SystemExit("pr_report must be a JSON file inside the checked-out repository")
+          relative = resolved.relative_to(root).as_posix()
+          subprocess.run(["git", "ls-files", "--error-unmatch", "--", relative], check=True, stdout=subprocess.DEVNULL)
+          if resolved.stat().st_size > 8_000_000:
+              raise SystemExit("pr_report exceeds 8 MB")
+          shutil.copyfile(resolved, pathlib.Path("_pr_reports") / "new.json")
+          PY
       - name: Add the offline baseline report
         if: inputs.scan == 'baseline'
         run: |
@@ -72,7 +115,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: repo-orchestrator scan --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
       - name: Build the dashboard
-        run: repo-orchestrator dashboard --reports _reports --out _site
+        run: repo-orchestrator dashboard --reports _reports --pr-reports _pr_reports --out _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
