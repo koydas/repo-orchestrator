@@ -1035,6 +1035,18 @@ def _function_body(t: str, name: str) -> tuple[list[str], int, int]:
     return params, brace, _skip_balanced(t, brace)
 
 
+def _declared_binding(t: str, name: str) -> bool:
+    return re.search(rf"^(?:export\s+)?(?:const|let|var)\s+{re.escape(name)}\s*=", t, re.MULTILINE) is not None
+
+
+def _is_path(expr: str, scope: dict[str, str]) -> bool:
+    try:
+        _resolve_path(expr, scope, "")
+    except ExtractionError:
+        return False
+    return True
+
+
 def _resolve_path(expr: str, scope: dict[str, str], where: str) -> str:
     expr = expr.strip()
     if re.fullmatch(_IDENT, expr):
@@ -1115,6 +1127,16 @@ def js_validated_paths(
                 and re.search(rf"^(?:export\s+)?function\s+{re.escape(helper)}\s*\(", live, re.MULTILINE)
                 and helper not in (entry,)
             )
+            if not known and m[2] and helper != nullable and _declared_binding(live, helper):
+                # a same-file validator that is not a ``function`` declaration (an arrow ``const``…): its checks are not
+                # read. Called as ``fn(value, path)`` it is unsupported, never skipped; any other call (``fail(path, why)``)
+                # is not a validator
+                cargs, _ = _split_args(live, m.end() - 1)
+                if len(cargs) >= 2 and _is_path(cargs[1], scope) and not _is_path(cargs[0], scope):
+                    raise ExtractionError(
+                        Cause.UNSUPPORTED_SYNTAX,
+                        f"{name}:{_line_at(text, i)}: nested validator {helper} is not a function declaration",
+                    )
             if not known or (m[2] and helper == nullable):
                 i = m.end() if m[1] else i + 1
                 continue
@@ -1173,7 +1195,7 @@ class Param:
 
 @dataclass(frozen=True)
 class Signature:
-    kind: str  # function | class | object | value
+    kind: str  # function | class | object | value | unknown (an initializer whose value is not visible)
     is_async: bool = False
     params: tuple[Param, ...] = ()
     members: tuple[str, ...] = ()  # object: top-level keys
@@ -1204,6 +1226,11 @@ def _param(raw: str, where: str) -> Param:
     if m is None:
         raise ExtractionError(Cause.UNSUPPORTED_SYNTAX, f"{where}: unsupported parameter {raw[:30]!r}")
     return Param("positional", m[2] is not None)
+
+
+# initializers whose kind is visible as a non-callable value: string, number, template, array, regex literals, booleans,
+# null, ``new``
+_LITERAL_VALUE = re.compile(r"""(?:['"`\[/]|-?\d|\.\d|(?:true|false|null|undefined)\b|new\s)""")
 
 
 def js_export_signatures(text: str) -> dict[str, Extracted]:
@@ -1249,9 +1276,11 @@ def js_export_signatures(text: str) -> dict[str, Extracted]:
                 entries, obj_end = _top_level_entries(rest, obj_at)
                 _whole_statement(rest, obj_end, ")" if frozen else "", where)
                 sig = Signature("object", members=tuple(_entry_key_value(e)[0] for e in entries))
-            else:
+            elif _LITERAL_VALUE.match(rest):
                 sig = Signature("value")
+            else:
+                sig = Signature("unknown")  # an alias, a call, a member…: what it evaluates to is not visible
         else:
-            sig = Signature("value")  # let / var: a binding, not a callable contract
+            sig = Signature("unknown")  # let / var: rebindable, its kind at use is not visible
         out[name] = Extracted(sig, found.quote, found.line_start, found.line_end, _ext("js_export_signatures"))
     return out

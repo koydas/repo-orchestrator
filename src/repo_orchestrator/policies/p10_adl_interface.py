@@ -151,6 +151,8 @@ def _check(e: Expectation, sig: extract.Signature) -> tuple[list[str], list[str]
     """(breaking differences, undecidable points) of one export against its expectation."""
     breaks: list[str] = []
     unknown: list[str] = []
+    if sig.kind == "unknown":
+        return [], [f"{e.name}: its initializer is not a function, class, object or literal; its kind is not visible"]
     if sig.kind != e.kind:
         return [f"{e.name}: is a {sig.kind}, the consumer uses a {e.kind}"], []
     if e.kind == "object":
@@ -169,7 +171,12 @@ def _check(e: Expectation, sig: extract.Signature) -> tuple[list[str], list[str]
         if not p.default:
             breaks.append(f"{e.name}: parameter {i + 1} has no default and the consumer does not pass it")
     for i, arg in enumerate(e.args):
-        if arg.keys is None or i >= len(positional):
+        if arg.keys is None:
+            continue
+        if i >= len(positional):  # received through the rest parameter: the keys it reads are not visible
+            unknown.append(
+                f"{e.name}: argument {i + 1} is received through a rest parameter; the keys it reads are not visible"
+            )
             continue
         p = positional[i]
         if p.kind != "object":

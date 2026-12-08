@@ -308,6 +308,12 @@ class TestPinnedSnapshot:
             (replace_text(ADT, LI, "['config', 'variable', 'prompt', 'policy', 'external']", "['config', 'variable', 'prompt', 'policy', 'external'].slice(1)"), "P9"),
             (replace_text(ADL, FE, "    gaps: (diagnosis?.gaps ?? []).map((g) => ({ id: g.id, title: g.title, detail: g.detail })),\n  };", "    gaps: (diagnosis?.gaps ?? []).map((g) => ({ id: g.id, title: g.title, detail: g.detail })),\n  } && {};"), "P9"),
             (replace_text(ADL, "scripts/lib/eval_grader.mjs", "export const GRADER_FAILURES = Object.freeze({", "export const GRADER_FAILURES = Object.freeze({}) && Object.freeze({"), "P10"),
+            # a same-file nested validator that is not a function declaration: its checks are not read (#25 review)
+            (replace_text(ADT, LI, "function finding(v, path) {", "const finding = (v, path) => {"), "P9"),
+            # an object argument received through a rest parameter: the keys it reads are not visible (#25 review)
+            (replace_text(ADL, "scripts/lib/generation_core.mjs", "{ aiOutput, context, labels = [] }", "...options"), "P10"),
+            # an export aliasing a function: its kind is not visible, never a proven kind change (#25 review)
+            (replace_text(ADL, "scripts/lib/generation_core.mjs", "export function decideGeneration(", "export const decideGeneration = internalDecideGeneration;\nfunction internalDecideGeneration("), "P10"),
             # a named .map callback whose body continues past the object literal (#25 review)
             (replace_text(ADL, FE, "pr: ev.pr ?? null, url: ev.url ?? null });", "pr: ev.pr ?? null, url: ev.url ?? null }) && {};"), "P9"),
             # a required nested object now built by a helper: its children are not visible, so neither present nor absent
@@ -681,6 +687,8 @@ class TestExtractors:
                 "export const d = compute(1);\n"
                 "export let e = 1;\n"
                 "export function f(...args) {}\n"
+                "export const g = ['x'];\n"
+                "export const h = internalH;\n"
             ).items()
         }
         assert sigs["a"].kind == "function" and sigs["a"].is_async
@@ -690,7 +698,9 @@ class TestExtractors:
         )
         assert sigs["b"].params == (Param("positional", False),)
         assert (sigs["c"].kind, sigs["c"].members) == ("object", ("k", "q"))
-        assert sigs["d"].kind == sigs["e"].kind == "value"
+        # a call, an alias or a rebindable binding: what it evaluates to is not visible (#25 review); a literal is a value
+        assert sigs["d"].kind == sigs["e"].kind == sigs["h"].kind == "unknown"
+        assert sigs["g"].kind == "value"
         assert sigs["f"].params == (Param("rest", True),)
 
     @pytest.mark.parametrize(
