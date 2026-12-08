@@ -94,3 +94,15 @@ Colour tokens (light and dark by `prefers-color-scheme`, no toggle), the 30 px b
 - Reports from CI have no run-store history (`--no-store`).
 - The page shell is a copy of the siblings' tokens, kept in step by hand.
 - Responsive and theme behaviour were checked in Chromium at 375, 768, 1366 and 1920 px in both schemes (no horizontal overflow); there is no browser test in CI, by choice: no new dependency.
+
+## Opt-in M2 PR impact view
+
+The dashboard can also render existing M2 `pr-impact.json` files as a separate, static **PR impact** view:
+
+```bash
+repo-orchestrator dashboard --reports reports --pr-reports pr-analyses --out _site
+```
+
+The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
+
+This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged. The existing GitHub Pages workflow currently supplies only M1 reports, so publishing M2 results requires an explicit report-input and retention decision; this change does not silently introduce PR scans, write permissions or a new scheduled job.
