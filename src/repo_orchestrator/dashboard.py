@@ -978,8 +978,8 @@ def _attention(r: Report) -> str:
             f'<li><a class="row-link" href="{url}#f-{e(f["fingerprint"])}">'
             f'<div class="item-head">{_pill(_SEVERITY_TONE[f["severity"]], f["severity"].capitalize())}'
             f'<strong>{e(f["subject"])}</strong><span class="note">{e(", ".join(f["affected_repos"]))}</span></div>'
-            f'<div>{e(f["reason"])}</div>{values}'
-            + (f'<div>Check {sites}</div>' if sites else "")
+            f"<div>{e(f['reason'])}</div>{values}"
+            + (f"<div>Check {sites}</div>" if sites else "")
             + '<span class="proof">View evidence →</span></a></li>'
         )
     blocks = []
