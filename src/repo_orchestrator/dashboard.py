@@ -972,7 +972,7 @@ def _attention(r: Report) -> str:
         comparison = f["comparison"] or {}
         values = ""
         if "left" in comparison and "right" in comparison:
-            values = f'<div>{_code(comparison["left"])} vs {_code(comparison["right"])}</div>'
+            values = f"<div>{_code(comparison['left'])} vs {_code(comparison['right'])}</div>"
         sites = " · ".join(_code(f"{x['repo']}/{x['path']}") for x in f["fix_sites"])
         rows.append(
             f'<li><a class="row-link" href="{url}#f-{e(f["fingerprint"])}">'
