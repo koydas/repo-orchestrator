@@ -33,6 +33,12 @@ Semantics preserved:
 - A finding's **evidence verification** (quotes re-checked in code) and **conclusion validation** (`validated_by_check`) are two separate labels. There is no confidence score.
 - Run-store history (`execution.history`) is shown when present; a report written with `--no-store` says "not recorded". Nothing is inferred.
 
+## Live comparison
+
+The overview and status prefer the latest default-branch scan over pinned replays. Reports remain in execution order. The static page shows the last scan and next scheduled UTC time. If that time has passed, check Actions for delays or failures.
+
+Compare complete live reports with identical scope, declaration digest and policies. New and persistent findings link to current evidence. An old fingerprint is resolved only with an explicit consistent result for its policy, relationship and subject. Otherwise it is unconfirmed. Both link to prior evidence. Partial scans show no comparison. The first expanded scan establishes a baseline. This does not modify run-store history.
+
 ## Finding actions
 
 Each finding shows **Open issue**, **Create prompt** and **Create PR** ([ADR-0014](../adr/0014-finding-actions-as-human-submitted-drafts.md)). They are drafts: the dashboard creates, posts and pushes nothing.
@@ -73,15 +79,15 @@ python -m http.server -d _site                              # or open _site/inde
 
 ## Deployment (GitHub Pages)
 
-`.github/workflows/dashboard.yml`, manual (`Actions → Report dashboard → Run workflow`), one-time setup *Settings → Pages → Source: GitHub Actions*:
+`.github/workflows/dashboard.yml`, daily at 11:17 UTC or manual (`Actions → Report dashboard → Run workflow`), one-time setup *Settings → Pages → Source: GitHub Actions*:
 
 | Input `scan` | Effect |
 |---|---|
 | `none` (default; also on push to `main` when the generator changes) | Rebuild from the published history. With no history, the empty state. |
 | `baseline` | Adds the offline report of the pinned baseline (fixtures, no network). |
-| `live` | Adds a read-only scan of the six public repositories with the workflow's `GITHUB_TOKEN` (`contents: read`). |
+| `live` | Adds a read-only scan of the eight public repositories via `--declarations declarations/expanded` with the workflow's `GITHUB_TOKEN` (`contents: read`). |
 
-Each run downloads the files listed in the live site's `reports/index.json` (names validated as 32 hex characters), adds the new report, builds, and republishes everything. No schedule, no write token, no branch.
+Each run downloads the files listed in the live site's `reports/index.json` (names validated as 32 hex characters), adds the new report, builds, and republishes everything. Scheduled runs use `live`. A failed history download stops publication. The initial deployment requires a published manifest.
 
 ## Design conventions shared with the sibling dashboards
 
@@ -89,7 +95,7 @@ Colour tokens (light and dark by `prefers-color-scheme`, no toggle), the 30 px b
 
 ## Limits
 
-- The Pages site **is** the history. A failed restore shortens it, and deleting the site loses what was not kept elsewhere.
+- The Pages site **is** the history. Deleting the site loses what was not kept elsewhere.
 - No retention policy; each distinct run adds about 300 KB.
 - Reports from CI have no run-store history (`--no-store`).
 - The page shell is a copy of the siblings' tokens, kept in step by hand.

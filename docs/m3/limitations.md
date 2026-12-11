@@ -7,7 +7,7 @@ What M3 does not do, and what remains risky. Statements about the live model are
 - **`scan` only.** `analyze-pr` (W2) has no investigation: a verdict delta by claim fingerprint and a base-side investigation need their own decision (ADR-0013 left it open; owner decision at the M3 gate). A reasoning claim is therefore never `introduced` or `resolved` by a pull request.
 - **One declared claim (H2) and two intent reviews (H1).** The profile's "100+ ADRs" and "11 integration failure modes" are not declared. A claim nobody declared is never investigated: a semantic inconsistency no declaration selects is not found (recall is bounded by the declarations, [ADR-0004](../adr/0004-deterministic-checks-before-agentic-reasoning.md)).
 - **Not-checkable outcomes** (for example P1's tests-count claim) are not routed to the Investigator: a model cannot count tests either. They stay `not_checkable_deterministically`.
-- **No remediation (M4), no opportunities (M5), no GitHub write of any kind, no scheduled scans.**
+- **No remediation (M4), no opportunities (M5), no GitHub write of any kind, no scheduled M3 scans.**
 
 ## Verification
 

@@ -12,7 +12,7 @@ Operational workflows, the LangGraph graph proposed for milestone M3, failure ha
 | W4 | Triage and exceptions | Human, on a report | M1 (manual exceptions), M3 (**implemented**: decisions and approval in the graph) |
 | W5 | Remediation planning | Inside W1/W2, for confirmed findings | M4 |
 | W6 | Opportunity assessment | Human runs it, from findings history and declared relationships | M5 |
-| — | Scheduled scans, PR comments, coordinated issues/PRs | — | Deferred ([mvp.md](mvp.md#deferred)) |
+| — | Scheduled scans beyond the daily M1 dashboard, PR comments, coordinated issues/PRs | — | Deferred ([mvp.md](mvp.md#deferred)) |
 
 ## W1 Baseline scan
 

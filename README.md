@@ -34,6 +34,8 @@ Exit codes: 0 no finding · 1 findings · 2 incomplete evaluation · 3 configura
 
 ## Report dashboard (M1)
 
+GitHub Actions scans eight public repositories daily at 11:17 UTC. The [dashboard](https://koydas.github.io/repo-orchestrator/) shows the latest live scan, next scheduled scan and changes since the previous comparable complete scan. The CLI default remains six repositories.
+
 `repo-orchestrator dashboard` turns the `report.json` files into a static, read-only site: **Overview** (latest run), **Reports** (history) and **Report** detail (findings, other outcomes, pinned evidence). No service, no script, no new dependency; confirmed inconsistencies, unknowns and policy questions are never mixed, and a partial run says it may be missing findings. The mockup below is the visual reference; what it shows that M1 does not produce (coherence percentages, trends, a "Run" button) is deliberately not implemented. Each finding carries three human-gated drafts, **Open issue**, **Create prompt** and **Create PR**: pre-filled GitHub links and a text block, nothing is created by the dashboard ([ADR-0014](docs/adr/0014-finding-actions-as-human-submitted-drafts.md)) ([details](docs/m1/dashboard.md#the-mockup-is-a-reference-not-a-specification), [ADR-0012](docs/adr/0012-static-report-dashboard.md)).
 
 ![Visual mockup of the report dashboard: overview and report detail, dark theme](docs/m1/assets/dashboard-mockup.webp)
@@ -116,7 +118,7 @@ Grounded in the [baseline](docs/research/ecosystem-baseline.md). The first four 
 | M4 Remediation plans | Ordered plans, three-tier ADR compatibility, regression detection | Not started |
 | M5 Optimization opportunities | Opportunity lifecycle, benefit/cost/risk assessment, human decision | Not started |
 
-Deferred, each behind its own ADR: scheduled scans, PR comments, coordinated issues and PRs, automatic relationship discovery, longitudinal metrics. See [MVP](docs/mvp.md).
+Deferred, each behind its own ADR: PR comments, coordinated issues and PRs, automatic relationship discovery, longitudinal metrics. See [MVP](docs/mvp.md).
 
 ## Documentation
 

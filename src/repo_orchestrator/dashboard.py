@@ -16,6 +16,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import quote
@@ -1009,6 +1010,84 @@ def _attention(r: Report) -> str:
     return "".join(blocks)
 
 
+def _live(r: Report) -> bool:
+    inputs = r.semantic["inputs"]
+    return not inputs.get("overlay_digest") and {x["requested"] for x in inputs["revisions"]} == {"HEAD"}
+
+
+def _latest(reports: Sequence[Report]) -> Report:
+    """Keep offline replays out of the live overview."""
+    return next((r for r in reports if _live(r)), reports[0])
+
+
+def _changes(current: Report, previous: Report) -> str:
+    """Absence alone never resolves a finding."""
+    now = current.semantic["findings"]
+    before = previous.semantic["findings"]
+    seen = {f["fingerprint"] for f in before}
+    active = {f["fingerprint"] for f in now}
+    groups: dict[str, list[str]] = {"New": [], "Persistent": [], "Resolved": [], "Unconfirmed": []}
+
+    def subject(f: Mapping[str, Any]) -> tuple[str, str, str]:
+        return f["policy_id"], f["relationship_id"], f["subject"]
+
+    def link(r: Report, f: Mapping[str, Any]) -> str:
+        label = " · ".join(subject(f))
+        return f'<a href="reports/{r.key}.html#f-{e(f["fingerprint"])}">{e(label)}</a>'
+
+    for f in now:
+        groups["Persistent" if f["fingerprint"] in seen else "New"].append(link(current, f))
+    consistent = {subject(row) for row in current.semantic["consistent"]}
+    for f in before:
+        if f["fingerprint"] not in active:
+            groups["Resolved" if subject(f) in consistent else "Unconfirmed"].append(link(previous, f))
+    rows = []
+    for name, items in groups.items():
+        if items:
+            links = "".join(f"<li>{item}</li>" for item in items)
+            rows.append(f"<details><summary>{name} ({len(items)})</summary><ul>{links}</ul></details>")
+        elif name != "Unconfirmed":
+            rows.append(f'<div class="note">{name} (0)</div>')
+    return "".join(rows)
+
+
+def _freshness(r: Report, reports: Sequence[Report]) -> str:
+    """Display the next expected update without a browser script or wall clock."""
+    if not _live(r):
+        return '<p class="note">Historical snapshot · no live scan available</p>'
+    inputs = r.semantic["inputs"]
+    stamp = f"Last live scan · {e(_when(r))} · {len(inputs['scope'])} repositories"
+    if r.started_at:
+        try:
+            start = datetime.fromisoformat(r.started_at)
+            due = start.replace(hour=11, minute=17, second=0)
+            if due <= start:
+                due += timedelta(days=1)
+            stamp += f" · Next scheduled scan: {_fmt_dt(due.strftime('%Y-%m-%dT%H:%M:%SZ'))}"
+        except (ValueError, OverflowError):
+            pass
+    keys = ("scope", "declarations_digest", "policies")
+    previous = next(
+        (
+            p
+            for p in reports
+            if p.when < r.when
+            and _live(p)
+            and p.semantic["run_status"] == "complete"
+            and all(p.semantic["inputs"].get(k) == inputs.get(k) for k in keys)
+        ),
+        None,
+    )
+    if r.semantic["run_status"] != "complete":
+        body = "Partial scan · comparison unavailable"
+    elif previous is None:
+        body = "Waiting for a second comparable live scan"
+    else:
+        body = f'<p>Compared with <a href="reports/{previous.key}.html">{e(_when(previous))}</a></p>'
+        body += f'<div class="grid g2">{_changes(r, previous)}</div>'
+    return f'<section class="card"><h2>{stamp}</h2>{body}</section>'
+
+
 def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
     if not reports:
         return _layout(
@@ -1020,7 +1099,7 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
             version=None,
             masthead=_masthead("Overview", "Cross-repository coherence reports."),
         )
-    r = reports[0]
+    r = _latest(reports)
     sem, ctx = r.semantic, _ctx(r)
     findings = sem["findings"]
     repos = "".join(
@@ -1036,7 +1115,7 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
     )
     recent = "".join(_report_row(x) for x in reports[:RECENT])
     body = f"""<div class="head"><a class="btn" href="reports/{r.key}.html">Open the detailed report →</a></div>
-{_skipped_html(skipped)}{_status_line(r)}{_attention(r)}{_tiles(sem)}
+{_skipped_html(skipped)}{_status_line(r)}{_freshness(r, reports)}{_attention(r)}{_tiles(sem)}
 <div class="grid g2">
 <section class="card"><div class="card-head"><h2>Latest run</h2>{_run_pill(sem["run_status"])}</div>
 <p class="note">{e(_when(r))} · {e(_scope_label(sem))} · as of {e(_fmt_date(sem["inputs"]["as_of"]))}</p>{_breakdown(sem)}</section>
@@ -1068,9 +1147,8 @@ def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str
     )
     body = f"""<div class="head"><div><h1>Reports</h1><p class="sub">{e(_plural(len(reports), "report"))}, newest first. A run repeated with identical inputs and result is listed once.</p></div></div>
 {_skipped_html(skipped)}<div class="card"><table class="stack"><thead><tr><th>Executed</th><th>Run</th><th class="num">Inconsistent</th><th class="num">Cannot evaluate</th><th>Report</th></tr></thead><tbody>{rows}</tbody></table></div>"""
-    return _layout(
-        "Reports", "reports", body, root="", latest=reports[0], version=reports[0].semantic["tool"]["version"]
-    )
+    latest = _latest(reports)
+    return _layout("Reports", "reports", body, root="", latest=latest, version=latest.semantic["tool"]["version"])
 
 
 _OTHER = (
@@ -1262,7 +1340,7 @@ def status_json(reports: Sequence[Report]) -> str:
     if not reports:
         data: dict[str, Any] = {"generated_at": None, "status": "warn", "headline": "no report published"}
     else:
-        sem = reports[0].semantic
+        sem = _latest(reports).semantic
         n = sem["summary"]["by_status"]["inconsistent"]
         status = "bad" if n else "warn" if sem["run_status"] == "partial" else "ok"
         parts = [f"{n} confirmed inconsistenc{'y' if n == 1 else 'ies'}"] if n else []
@@ -1286,7 +1364,7 @@ def build_dashboard(reports_dir: Path, out_dir: Path) -> BuildResult:
         "reports.html": render_reports(reports, skipped),
     }
     for r in reports:
-        pages[f"reports/{r.key}.html"] = render_report(r, reports[0])
+        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports))
         pages[f"reports/{r.key}.json"] = (
             json.dumps({"semantic": r.semantic, "execution": r.execution}, indent=2, sort_keys=True, ensure_ascii=False)
             + "\n"
