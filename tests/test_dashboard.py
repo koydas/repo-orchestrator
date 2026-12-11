@@ -728,3 +728,72 @@ def test_a_confirmed_investigation_finding_is_never_shown_as_a_clean_run():
     confirmed = _investigated(clean, confirmed=1)
     line = _status_line(Report("k", confirmed["semantic"], confirmed["execution"], ()))
     assert "1 confirmed inconsistency" in line and "tone-bad" in line and "No confirmed inconsistency" not in line
+
+
+def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
+    """M2 evidence is displayed separately; the M1 dashboard remains unchanged by default."""
+    from repo_orchestrator.dashboard import _pr_impact_pages
+
+    source = tmp_path / "pr"
+    source.mkdir()
+    sem = {
+        "kind": "pr_impact",
+        "inputs": {
+            "revisions": [{"repo": "adl"}, {"repo": "adt"}, {"repo": "bench"}],
+            "pull_request": {
+                "slug": "koydas/autonomous-dev-loop",
+                "number": 42,
+                "base_sha": "a" * 40,
+                "head_sha": "b" * 40,
+            },
+        },
+        "gate": {"result": "fail"},
+        "executable_verification": {
+            "relationships": [{"relationship_id": "R2", "check": "findings-roundtrip", "result": "pass"}],
+            "attestations": [{"check": "findings-roundtrip", "match": "head", "result": "pass", "log_verified": True}],
+        },
+        "run_status": "complete",
+        "impact": [{"relationship_id": "R2", "affected_repos": ["adt"]}],
+        "findings": {
+            "introduced": [
+                {"relationship_id": "R2", "policy_id": "P9", "reason": "severity renamed", "affected_repos": ["adt"]}
+            ],
+            "pre_existing": [],
+            "resolved": [],
+            "undetermined": [],
+        },
+        "unevaluated": [],
+    }
+    sem["result_digest"] = digest(sem)
+    write(source, "pr-impact.json", {"semantic": sem, "execution": {}})
+    pages = _pr_impact_pages(source)
+    assert "pr-impact.html" in pages
+    detail_page = next(v for k, v in pages.items() if k.startswith("pr-impact/"))
+    assert "Introduced breakages (1)" in detail_page
+    assert "severity renamed" in detail_page
+    assert "Consumers affected: adt" in detail_page
+    assert "Gate: <strong>fail</strong>" in detail_page
+    assert "Analysed repository scope" in detail_page
+    assert "ADL → AI Dev Tools" in detail_page
+    assert "findings-roundtrip" in detail_page
+    assert "log verified: True" in detail_page
+    out, _ = built(tmp_path, a=base)
+    assert not (out / "pr-impact.html").exists()
+    out2 = tmp_path / "with-pr"
+    build_dashboard(tmp_path / "in", out2, source)
+    assert (out2 / "pr-impact.html").exists()
+    manifest = json.loads((out2 / "pr-impact/index.json").read_text())
+    assert manifest["schema_version"] == 1 and len(manifest["reports"]) == 1
+    stored = json.loads((out2 / "pr-impact" / manifest["reports"][0]).read_text())
+    assert stored["semantic"]["result_digest"] == sem["result_digest"]
+
+
+def test_pr_impact_rejects_tampered_semantics(tmp_path: Path):
+    from repo_orchestrator.dashboard import _pr_impact_pages
+
+    source = tmp_path / "pr"
+    source.mkdir()
+    write(source, "tampered.json", {"semantic": {"kind": "pr_impact", "result_digest": "bad"}, "execution": {}})
+    pages = _pr_impact_pages(source)
+    assert "No PR impact reports provided" in pages["pr-impact.html"]
+    assert set(pages) == {"pr-impact.html", "pr-impact/index.json"}

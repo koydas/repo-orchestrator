@@ -104,6 +104,7 @@ def _parser() -> argparse.ArgumentParser:
         "--reports", type=Path, default=Path("reports"), help="directory searched recursively for report.json"
     )
     d.add_argument("--out", type=Path, default=Path("_site"), help="output directory (build into a fresh one)")
+    d.add_argument("--pr-reports", type=Path, default=None, help="optional directory of M2 PR impact JSON reports")
     d.add_argument("--quiet", action="store_true")
     iv = sub.add_parser(
         "investigations", help="M3: list, show, resume, decide on and approve stored investigation runs"
@@ -544,7 +545,7 @@ def _analyze_pr(args: argparse.Namespace) -> int:
 
 
 def _dashboard(args: argparse.Namespace) -> int:
-    result = build_dashboard(args.reports, args.out)
+    result = build_dashboard(args.reports, args.out, args.pr_reports)
     for skipped in result.skipped:
         print(f"warning: skipped {skipped.file}: {skipped.reason}", file=sys.stderr)
     if not args.quiet:
