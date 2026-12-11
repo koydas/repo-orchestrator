@@ -124,6 +124,32 @@ def test_overview_shows_the_report_numbers_and_no_invented_metric(tmp_path, base
     assert "Run scan" not in html and "<button" not in html
 
 
+def test_overview_leads_with_the_difference_and_links_to_the_exact_finding(tmp_path, base):
+    def edit(sem):
+        sem["findings"][0].update(
+            comparison={"left": "v1", "right": "v2"},
+            fix_sites=[{"repo": "example", "path": "README.md", "reason": "Check version"}],
+        )
+
+    report = forge(base, edit)
+    out, _ = built(tmp_path, a=report)
+    html = page(out, "index.html")
+    first = report["semantic"]["findings"][0]
+    assert html.index("Confirmed mismatches") < html.index('class="tiles"')
+    assert f'#f-{first["fingerprint"]}"' in html
+    assert "<code>v1</code> vs <code>v2</code>" in html and "example/README.md" in html
+
+
+def test_overview_links_incomplete_checks_without_reindexing_by_design_rows(tmp_path, partial):
+    out, _ = built(tmp_path, a=partial)
+    html = page(out, "index.html")
+    items = partial["semantic"]["insufficient_evidence"]
+    assert any(item["cause_class"] != "by_design" for item in items)
+    for i, item in enumerate(items):
+        anchor = f'#o-insufficient_evidence-{i}"'
+        assert (anchor in html) == (item["cause_class"] != "by_design")
+
+
 def test_detail_lists_findings_with_ids_evidence_fix_sites_and_open_questions(tmp_path, base):
     out, _ = built(tmp_path, a=base)
     html = detail(out, run_key(base["semantic"]))

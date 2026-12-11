@@ -22,7 +22,7 @@ The image above is the **visual** reference (dark navy `#0a0f1d`, cards `#111a2c
 
 | View | File | Contents |
 |---|---|---|
-| Overview | `index.html` | Latest run: status line, outcome counts, the seven statuses, repositories at their pinned commit, the last three findings, recent reports, link to the detailed report. |
+| Overview | `index.html` | Latest run: status line, first three confirmed mismatches with comparisons and fix sites when available, separate policy and incomplete checks with direct evidence links, outcome counts, the seven statuses, repositories at their pinned commit, recent reports, link to the detailed report. |
 | Reports | `reports.html` | Every report, newest first: execution date, run status, confirmed inconsistencies, `cannot_evaluate`, link. Cards on a phone, a table from 760 px. |
 | Report | `reports/<run_key>.html` | Run summary; **Findings** in the report's own order (severity, affected repositories, fingerprint) with policy and relationship ids, explanation, affected repositories, comparison, open questions, where to fix, what to investigate, expandable evidence with links to the pinned file and lines, expandable technical metadata; **other outcomes** by category; technical details (inputs, revisions, coverage, open questions, authorities, exceptions, execution metadata, run-store history). |
 

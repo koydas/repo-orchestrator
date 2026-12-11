@@ -525,6 +525,8 @@ details.panel { border: 1px solid var(--border); border-radius: var(--radius); b
 .ev { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 13px; }
 pre { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; } .jump a { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-weight: 600; }
+.proof { color: var(--link); font-weight: 600; }
+.row-link:hover .proof { text-decoration: underline; }
 .row-link { display: block; color: inherit; } .row-link:hover { text-decoration: none; }
 .tabbar { display: none; }
 footer { max-width: 1160px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 13px; }
@@ -961,6 +963,52 @@ def _empty_html(skipped: Sequence[Skipped]) -> str:
     )
 
 
+def _attention(r: Report) -> str:
+    """Show report evidence in source order, keeping incomplete checks separate."""
+    sem = r.semantic
+    url = f"reports/{r.key}.html"
+    rows = []
+    for f in sem["findings"][:3]:
+        comparison = f["comparison"] or {}
+        values = ""
+        if "left" in comparison and "right" in comparison:
+            values = f'<div>{_code(comparison["left"])} vs {_code(comparison["right"])}</div>'
+        sites = " · ".join(_code(f"{x['repo']}/{x['path']}") for x in f["fix_sites"])
+        rows.append(
+            f'<li><a class="row-link" href="{url}#f-{e(f["fingerprint"])}">'
+            f'<div class="item-head">{_pill(_SEVERITY_TONE[f["severity"]], f["severity"].capitalize())}'
+            f'<strong>{e(f["subject"])}</strong><span class="note">{e(", ".join(f["affected_repos"]))}</span></div>'
+            f'<div>{e(f["reason"])}</div>{values}'
+            + (f'<div>Check {sites}</div>' if sites else "")
+            + '<span class="proof">View evidence →</span></a></li>'
+        )
+    blocks = []
+    if rows:
+        blocks.append(
+            f'<section class="card"><div class="card-head"><h2>Confirmed mismatches</h2>'
+            f'<a href="{url}#findings">View all ({sem["summary"]["by_status"]["inconsistent"]}) →</a></div>'
+            f'<ul class="plain">{"".join(rows)}</ul></section>'
+        )
+    for key, title, _ in _OTHER:
+        if key in ("consistent", "excepted"):
+            continue
+        links = [
+            f'<li><a href="{url}#o-{key}-{i}">{e(o["subject"])}</a> · {e(o["reason"])}</li>'
+            for i, o in enumerate(sem[key])
+            if o["cause_class"] != "by_design"
+        ]
+        if links:
+            blocks.append(
+                f'<section class="card"><div class="card-head"><h2>{e(title)}</h2>'
+                f'<a href="{url}#{key}">View section →</a></div><ul class="plain">{"".join(links[:3])}</ul></section>'
+            )
+    if sem["run_status"] == "partial":
+        blocks.append('<p class="notice warn">Partial coverage. A missing finding is not proof of resolution.</p>')
+    if note := _investigation_note(sem):
+        blocks.append(f'<p class="notice">{e(note)} · <a href="{url}">Open report →</a></p>')
+    return "".join(blocks)
+
+
 def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
     if not reports:
         return _layout(
@@ -974,7 +1022,6 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
         )
     r = reports[0]
     sem, ctx = r.semantic, _ctx(r)
-    by = sem["summary"]["by_status"]
     findings = sem["findings"]
     repos = "".join(
         f"<li><div class='split'><span>{_repo_html(ctx, rev['repo'])}</span><span>"
@@ -987,29 +1034,14 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
         + "</span></div></li>"
         for rev in sem["inputs"]["revisions"]
     )
-    if findings:
-        shown = "".join(
-            f"<li><a class='row-link' href='reports/{r.key}.html#f-{e(f['fingerprint'])}'><div class='item-head'>"
-            f"{_pill(_SEVERITY_TONE[f['severity']], f['severity'].capitalize())}<strong>{e(', '.join(f['affected_repos']))}</strong>"
-            f"<span class='chip'>{e(f['policy_id'])}</span></div><div class='note'>{e(f['reason'])}</div></a></li>"
-            for f in findings[:3]
-        )
-        latest_findings = f'<ul class="plain">{shown}</ul>'
-    else:
-        latest_findings = (
-            '<p class="note">No confirmed inconsistency in this run.'
-            + (" The run is partial: that is not proof that none exists." if sem["run_status"] == "partial" else "")
-            + "</p>"
-        )
     recent = "".join(_report_row(x) for x in reports[:RECENT])
     body = f"""<div class="head"><a class="btn" href="reports/{r.key}.html">Open the detailed report →</a></div>
-{_skipped_html(skipped)}{_status_line(r)}{_tiles(sem)}
+{_skipped_html(skipped)}{_status_line(r)}{_attention(r)}{_tiles(sem)}
 <div class="grid g2">
 <section class="card"><div class="card-head"><h2>Latest run</h2>{_run_pill(sem["run_status"])}</div>
 <p class="note">{e(_when(r))} · {e(_scope_label(sem))} · as of {e(_fmt_date(sem["inputs"]["as_of"]))}</p>{_breakdown(sem)}</section>
 <section class="card"><div class="card-head"><h2>Repositories ({len(sem["inputs"]["revisions"])})</h2><span class="note">pinned commits of this run</span></div><ul class="plain">{repos}</ul></section>
-<section class="card"><div class="card-head"><h2>Recent reports</h2><a href="reports.html">View all →</a></div><ul class="plain">{recent}</ul></section>
-<section class="card"><div class="card-head"><h2>Latest findings</h2><a href="reports/{r.key}.html#findings">View all ({by["inconsistent"]}) →</a></div>{latest_findings}</section>
+<section class="card" style="grid-column: 1 / -1"><div class="card-head"><h2>Recent reports</h2><a href="reports.html">View all →</a></div><ul class="plain">{recent}</ul></section>
 </div>"""
     return _layout(
         "Overview",
