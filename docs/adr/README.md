@@ -27,6 +27,7 @@ Format: `NNNN-kebab-title.md`, sections Context / Decision / Rationale / Alterna
 | [ADR-0017](./0017-m3-investigation-state-and-langgraph-confinement.md) | M3 investigation state: LangGraph confined to one module, checkpoints, ledger and a separate decision namespace | Proposed |
 | [ADR-0018](./0018-dashboard-shell-from-the-shared-site-kit.md) | The dashboard shell is a vendored copy of the shared site kit | Proposed |
 | [ADR-0019](./0019-contract-compatibility-and-attested-executable-evidence.md) | Versioned compatibility contracts (P9, P10) and consumer-attested executable evidence at the PR boundary | Proposed |
+| [ADR-0020](./0020-current-governance.md) | Current adoption and counting decisions | Proposed |
 
 ## Dependencies between records
 
