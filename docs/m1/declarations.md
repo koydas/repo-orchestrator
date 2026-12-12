@@ -17,7 +17,9 @@ All declarations are YAML in `declarations/`, changed by pull request, validated
 
 ## Contract profiles (`extends`)
 
-A profile whose `extension.yaml` names `extends: <sibling profile>` loads that profile first and may only add `contracts` (new blocks on relationships the parent declares) and new `policies`; any other key, a replaced block or policy, an unknown relationship, or a self/missing parent is a configuration error. Pin sets are inherited. `declarations/compat/` (#23) is the one such profile: `--declarations declarations/compat --revisions expanded` ([contract compatibility](../m2/contract-compatibility.md)).
+The current profile is the sole governance exception. Its exact declaration (`version: 1`, `extends: expanded`, `governance: ADR-0020`) applies [three owner decisions](../adr/0020-current-governance.md) to a fresh copy. Historical declarations remain unchanged.
+
+A contract profile whose `extension.yaml` names `extends: <sibling profile>` loads that profile first and may only add `contracts` (new blocks on relationships the parent declares) and new `policies`; any other key, a replaced block or policy, an unknown relationship, or a self/missing parent is a configuration error. Pin sets are inherited. `declarations/compat/` (#23) is the one such profile: `--declarations declarations/compat --revisions expanded` ([contract compatibility](../m2/contract-compatibility.md)).
 
 ## Relationships
 

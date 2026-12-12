@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'schedule' || inputs.scan == 'live'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: repo-orchestrator scan --declarations declarations/expanded --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
+        run: repo-orchestrator scan --declarations declarations/current --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
       - name: Build the dashboard
         run: repo-orchestrator dashboard --reports _reports --out _site
       - uses: actions/configure-pages@v5

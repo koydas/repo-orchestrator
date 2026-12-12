@@ -1088,6 +1088,51 @@ def _freshness(r: Report, reports: Sequence[Report]) -> str:
     return f'<section class="card"><h2>{stamp}</h2>{body}</section>'
 
 
+def _maintenance(latest: Report, reports: Sequence[Report]) -> str:
+    """Count observed episodes only across comparable, complete live scans."""
+    if not _live(latest):
+        return ""
+    active: dict[tuple[str, str, str], float] = {}
+    closed: set[tuple[str, str, str]] = set()
+    durations: list[float] = []
+    episodes = repeated = scans = 0
+    for report in sorted(reports, key=lambda item: item.when):
+        sem = report.semantic
+        if not _live(report) or sem["run_status"] != "complete" or not report.started_at:
+            continue
+        if any(
+            sem["inputs"].get(k) != latest.semantic["inputs"].get(k)
+            for k in ("scope", "declarations_digest", "policies")
+        ):
+            continue
+        try:
+            instant = datetime.fromisoformat(report.started_at)
+            if instant.tzinfo is None:
+                continue
+            now = instant.timestamp()
+        except (ValueError, OSError, OverflowError):
+            continue
+        scans += 1
+        for group in ("findings", "consistent"):
+            for row in sem[group]:
+                key = row["policy_id"], row["relationship_id"], row["subject"]
+                if group == "findings" and key not in active:
+                    episodes += 1
+                    repeated += int(key in closed)
+                    active[key] = now
+                elif group == "consistent" and key in active:
+                    durations.append((now - active.pop(key)) / 3600)
+                    closed.add(key)
+    mean = f"{sum(durations) / len(durations):.1f} h" if durations else "—"
+    rate = f"{repeated / episodes:.0%}" if episodes else "—"
+    return (
+        f'<section class="card"><h2>Maintenance history</h2><p>{scans} complete live scans under the same rules</p>'
+        f"<p>{episodes} finding episodes · {len(durations)} confirmed resolutions · {rate} recurring episodes</p>"
+        f'<p class="note">Mean time from detection to confirmed consistency: {mean}. '
+        "Automatic fixes and human interventions are not recorded by the scanner.</p></section>"
+    )
+
+
 def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
     if not reports:
         return _layout(
@@ -1115,7 +1160,7 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
     )
     recent = "".join(_report_row(x) for x in reports[:RECENT])
     body = f"""<div class="head"><a class="btn" href="reports/{r.key}.html">Open the detailed report →</a></div>
-{_skipped_html(skipped)}{_status_line(r)}{_freshness(r, reports)}{_attention(r)}{_tiles(sem)}
+{_skipped_html(skipped)}{_status_line(r)}{_freshness(r, reports)}{_attention(r)}{_tiles(sem)}{_maintenance(r, reports)}
 <div class="grid g2">
 <section class="card"><div class="card-head"><h2>Latest run</h2>{_run_pill(sem["run_status"])}</div>
 <p class="note">{e(_when(r))} · {e(_scope_label(sem))} · as of {e(_fmt_date(sem["inputs"]["as_of"]))}</p>{_breakdown(sem)}</section>
