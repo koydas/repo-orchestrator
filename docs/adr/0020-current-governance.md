@@ -1,6 +1,7 @@
 # ADR-0020 — Current adoption and counting rules
 
-Proposed · 2026-12-11
+- **Status:** Proposed
+- **Date:** 2026-12-11
 
 The daily dashboard needs owner decisions without rewriting published experiments.
 Use `repo-orchestrator scan --declarations declarations/current` for live monitoring.
