@@ -1,0 +1,3 @@
+version: 1
+extends: expanded
+governance: ADR-0020
