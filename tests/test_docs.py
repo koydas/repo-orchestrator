@@ -87,6 +87,7 @@ def test_the_readme_counts_the_adrs_correctly():
         17: "Seventeen",
         18: "Eighteen",
         19: "Nineteen",
+        20: "Twenty",
     }
     assert f"| {words[n]} Proposed decisions |" in read(ROOT / "README.md")
 
