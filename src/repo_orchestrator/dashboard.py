@@ -1100,7 +1100,10 @@ def _maintenance(latest: Report, reports: Sequence[Report]) -> str:
         sem = report.semantic
         if not _live(report) or sem["run_status"] != "complete" or not report.started_at:
             continue
-        if any(sem["inputs"].get(k) != latest.semantic["inputs"].get(k) for k in ("scope", "declarations_digest", "policies")):
+        if any(
+            sem["inputs"].get(k) != latest.semantic["inputs"].get(k)
+            for k in ("scope", "declarations_digest", "policies")
+        ):
             continue
         try:
             instant = datetime.fromisoformat(report.started_at)
