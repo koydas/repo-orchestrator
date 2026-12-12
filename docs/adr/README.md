@@ -74,4 +74,5 @@ flowchart LR
     A13 --> A19["0019 Contract compatibility & attestations"]
     A2 --> A19
     A7 --> A19
+    A12 --> A20["0020 Current governance"]
 ```
