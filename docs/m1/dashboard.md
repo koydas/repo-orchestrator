@@ -37,6 +37,8 @@ Semantics preserved:
 
 The overview and status prefer the latest default-branch scan over pinned replays. Reports remain in execution order. The static page shows the last scan and next scheduled UTC time. If that time has passed, check Actions for delays or failures.
 
+Maintenance history counts first observations and recurrences after confirmed resolution. Mean duration spans the first detection and first confirmed consistency. The scanner cannot attribute a fix to a person or agent.
+
 Compare complete live reports with identical scope, declaration digest and policies. New and persistent findings link to current evidence. An old fingerprint is resolved only with an explicit consistent result for its policy, relationship and subject. Otherwise it is unconfirmed. Both link to prior evidence. Partial scans show no comparison. The first expanded scan establishes a baseline. This does not modify run-store history.
 
 ## Finding actions
@@ -85,7 +87,7 @@ python -m http.server -d _site                              # or open _site/inde
 |---|---|
 | `none` (default; also on push to `main` when the generator changes) | Rebuild from the published history. With no history, the empty state. |
 | `baseline` | Adds the offline report of the pinned baseline (fixtures, no network). |
-| `live` | Adds a read-only scan of the eight public repositories via `--declarations declarations/expanded` with the workflow's `GITHUB_TOKEN` (`contents: read`). |
+| `live` | Adds a read-only scan of the eight public repositories via `--declarations declarations/current` with the workflow's `GITHUB_TOKEN` (`contents: read`). |
 
 Each run downloads the files listed in the live site's `reports/index.json` (names validated as 32 hex characters), adds the new report, builds, and republishes everything. Scheduled runs use `live`. A failed history download stops publication. The initial deployment requires a published manifest.
 
