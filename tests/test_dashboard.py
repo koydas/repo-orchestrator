@@ -568,7 +568,7 @@ def test_the_dashboard_workflow_is_daily_and_manual_read_only_and_keeps_history_
     wf = (ROOT / ".github" / "workflows" / "dashboard.yml").read_text()
     assert 'cron: "17 11 * * *"' in wf
     assert "github.event_name == 'schedule' || inputs.scan == 'live'" in wf
-    assert "scan --declarations declarations/expanded --no-store" in wf
+    assert "scan --declarations declarations/current --no-store" in wf
     assert "workflow_dispatch" in wf and "contents: read" in wf and "contents: write" not in wf
     assert "--no-store" in wf and "repo-orchestrator dashboard" in wf and "deploy-pages" in wf
     assert "^[0-9a-f]{32}\\.json$" in wf  # the manifest is data: file names are validated before use

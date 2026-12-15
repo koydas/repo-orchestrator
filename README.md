@@ -8,7 +8,7 @@
 
 Repositories that are developed independently still make claims about each other. A consumer pins a producer's schema version. A deployment repository serves the model tags an application hard-codes. A profile states how many ADRs another repository holds. A toolbox decides how every consumer must declare it. Each repository's CI and reviewers check the repository they run in; **nothing checks the claims between them**.
 
-An [opt-in expanded M1 profile](docs/m1/expanded-scope.md) also evaluates the eight-repository ecosystem, including Harness Bench and Repo Orchestrator, without changing the historical baseline.
+An [opt-in expanded M1 profile](docs/m1/expanded-scope.md) also evaluates the eight-repository ecosystem, including Harness Bench and Repo Orchestrator, without changing the historical baseline. Daily scans apply [current governance](docs/adr/0020-current-governance.md) with `--declarations declarations/current`.
 
 This is not hypothetical. Reading six public `koydas` repositories at fixed commits ([ecosystem baseline](docs/research/ecosystem-baseline.md)) found, among others:
 
@@ -136,7 +136,7 @@ Deferred, each behind its own ADR: PR comments, coordinated issues and PRs, auto
 | [Report dashboard](docs/m1/dashboard.md) | Static, read-only viewer for the reports (Overview, Reports, Report detail) and its GitHub Pages deployment |
 | [M2](docs/m2/README.md) | What is implemented for PR analysis: usage, impact model, report format, evaluation, limitations |
 | [M3](docs/m3/README.md) | What is implemented for the bounded investigation: usage, report format, budgets, evaluation, limitations |
-| [ADRs](docs/adr/README.md) | Nineteen Proposed decisions |
+| [ADRs](docs/adr/README.md) | Twenty Proposed decisions |
 | [Claude Code](docs/claude-code.md) | `ai-dev-tools` toolbox, repository rules (`CLAUDE.md`) and skills |
 
 ## Relation to the rest of the ecosystem
