@@ -113,17 +113,17 @@ repo-orchestrator dashboard --reports reports --pr-reports pr-analyses --out _si
 
 The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
 
-This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged. The existing GitHub Pages workflow currently supplies only M1 reports, so publishing M2 results requires an explicit report-input and retention decision; this change does not silently introduce PR scans, write permissions or a new scheduled job.
+This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged and no page links to a PR view. With it, every page (overview, reports, report details and the PR pages) carries a **PR impact** link in both navigation bars. Publication on GitHub Pages is a manual workflow input (below); no PR scan, write permission or scheduled job is introduced.
 
 ### #22–#23 coverage and publication boundary
 
 The opt-in PR view displays the **actual revisions in each report**, rather than assuming that all analyses use the eight-repository profile. This keeps the six-repository historical baseline distinct. For touched relationships R2 and R12, it labels the ADL → AI Dev Tools `findings.json` contract and ADL → Harness Bench consumed-interface contract. It shows per-check attestation match, result and log-verification state, separately from the static gate.
 
-**Publication is not automatic yet.** The existing Pages workflow builds from M1 report history and does not accept M2 inputs. A local/manual preview can be built from previously generated M2 JSON using `--pr-reports`; this does not publish anything. Before enabling public M2 publication, a follow-up must define a bounded input source, validate and retain PR report history, and preserve the existing M1 manifest and permissions. No new scan trigger or Pages permission is introduced in this PR.
+**Publication is manual, never automatic.** A local build with `--pr-reports` publishes nothing. Public publication goes only through the `pr_report` input of the Pages workflow (next section), which takes an existing, tracked M2 report: the input source is bounded, PR report history is validated and retained, the M1 manifest and permissions are unchanged, and no scan trigger or Pages permission is added.
 
 ### GitHub Pages M2 publication (manual, no analysis)
 
-The Pages workflow now restores both published histories, `reports/index.json` (M1) and `pr-impact/index.json` (M2), then regenerates the dashboard with `--pr-reports _pr_reports`. Each accepted M2 report is republished as `pr-impact/<digest-prefix>.json` and listed in its own manifest. The M1 manifest and status contract are unchanged.
+The Pages workflow now restores both published histories, `reports/index.json` (M1) and `pr-impact/index.json` (M2), then regenerates the dashboard with `--pr-reports _pr_reports`. A missing M2 manifest (HTTP 404) means nothing has been published yet; any other restore failure (timeout, server error, invalid entry) aborts the run, so a deployment never replaces retained M2 history with an empty manifest. Each accepted M2 report is republished as `pr-impact/<digest-prefix>.json` and listed in its own manifest. The M1 manifest and status contract are unchanged.
 
 To add a PR report, first commit an existing M2 JSON report to the repository, then run **Actions → Report dashboard → Run workflow** with `pr_report` set to its tracked relative path. The workflow copies that JSON into the M2 inputs; it does not analyze the PR, run consumer tests, or grant repository write access. The generator validates the report digest and only publishes recognized PR-impact semantics. With an empty `pr_report`, Pages rebuilds both histories without adding a new PR report.
 

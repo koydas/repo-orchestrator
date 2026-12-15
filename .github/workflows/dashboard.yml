@@ -70,7 +70,12 @@ jobs:
         env:
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          if curl -fsS --retry 3 --max-time 30 "$SITE/pr-impact/index.json" -o "$RUNNER_TEMP/pr-manifest.json"; then
+          # Only an explicit 404 means "nothing published yet"; any other failure aborts so the
+          # deployment never replaces the retained M2 history with an empty manifest.
+          code=$(curl -sS --retry 3 --max-time 30 -o "$RUNNER_TEMP/pr-manifest.json" -w '%{http_code}' "$SITE/pr-impact/index.json") || {
+            echo "::error::Could not restore published M2 history"; exit 1;
+          }
+          if [[ "$code" == 200 ]]; then
             jq -e '.schema_version == 1 and (.reports | type == "array")' "$RUNNER_TEMP/pr-manifest.json"
             while IFS= read -r f; do
               if [[ "$f" =~ ^[0-9a-f]{32}\.json$ ]]; then
@@ -81,8 +86,10 @@ jobs:
                 echo "invalid M2 manifest entry: $f" >&2; exit 1
               fi
             done < <(jq -r '.reports[]' "$RUNNER_TEMP/pr-manifest.json")
-          else
+          elif [[ "$code" == 404 ]]; then
             echo "no published M2 history yet"
+          else
+            echo "::error::Could not restore published M2 history (HTTP $code)"; exit 1
           fi
       - name: Include an existing, tracked M2 report (manual only)
         if: inputs.pr_report != ''

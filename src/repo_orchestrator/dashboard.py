@@ -1143,7 +1143,7 @@ def _maintenance(latest: Report, reports: Sequence[Report]) -> str:
     )
 
 
-def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
+def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped], *, pr_enabled: bool = False) -> str:
     if not reports:
         return _layout(
             "Overview",
@@ -1153,6 +1153,7 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
             latest=None,
             version=None,
             masthead=_masthead("Overview", "Cross-repository coherence reports."),
+            pr_enabled=pr_enabled,
         )
     r = _latest(reports)
     sem, ctx = r.semantic, _ctx(r)
@@ -1185,13 +1186,14 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
         latest=r,
         version=sem["tool"]["version"],
         masthead=_masthead("Overview", f"Latest report of {_plural(len(reports), 'report')}."),
+        pr_enabled=pr_enabled,
     )
 
 
-def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
+def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped], *, pr_enabled: bool = False) -> str:
     if not reports:
         body = f'<div class="head"><div><h1>Reports</h1><p class="sub">Generated reports, newest first.</p></div></div>{_empty_html(skipped)}'
-        return _layout("Reports", "reports", body, root="", latest=None, version=None)
+        return _layout("Reports", "reports", body, root="", latest=None, version=None, pr_enabled=pr_enabled)
     rows = "".join(
         f'<tr><td data-label="Executed"><a href="reports/{r.key}.html"><strong>{e(_when(r))}</strong></a><div class="note">{e(_scope_label(r.semantic))} · as of {e(_fmt_date(r.semantic["inputs"]["as_of"]))}</div></td>'
         f'<td data-label="Run">{_run_pill(r.semantic["run_status"])}</td>'
@@ -1203,7 +1205,15 @@ def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str
     body = f"""<div class="head"><div><h1>Reports</h1><p class="sub">{e(_plural(len(reports), "report"))}, newest first. A run repeated with identical inputs and result is listed once.</p></div></div>
 {_skipped_html(skipped)}<div class="card"><table class="stack"><thead><tr><th>Executed</th><th>Run</th><th class="num">Inconsistent</th><th class="num">Cannot evaluate</th><th>Report</th></tr></thead><tbody>{rows}</tbody></table></div>"""
     latest = _latest(reports)
-    return _layout("Reports", "reports", body, root="", latest=latest, version=latest.semantic["tool"]["version"])
+    return _layout(
+        "Reports",
+        "reports",
+        body,
+        root="",
+        latest=latest,
+        version=latest.semantic["tool"]["version"],
+        pr_enabled=pr_enabled,
+    )
 
 
 _OTHER = (
@@ -1335,7 +1345,7 @@ def _details_html(r: Report, ctx: _Ctx) -> str:
     return f'<h2 id="details" style="margin:24px 0 10px">Technical details</h2>{out}<p class="note">Original file: <a href="{r.key}.json">report.json</a></p>'
 
 
-def render_report(r: Report, latest: Report) -> str:
+def render_report(r: Report, latest: Report, *, pr_enabled: bool = False) -> str:
     sem, ctx = r.semantic, _ctx(r)
     by, sm = sem["summary"]["by_status"], sem["summary"]
     if sem["run_status"] == "partial":
@@ -1375,7 +1385,9 @@ def render_report(r: Report, latest: Report) -> str:
 {_details_html(r, ctx)}
 </div><aside><section class="card"><h2>Outcomes by status</h2>{_breakdown(sem)}</section>
 <section class="card"><h2>Repositories</h2><ul class="plain">{"".join(f"<li>{_repo_html(ctx, x['repo'])}</li>" for x in sem["inputs"]["revisions"])}</ul></section></aside></div>"""
-    return _layout(_when(r), "report", body, root="../", latest=latest, version=sem["tool"]["version"])
+    return _layout(
+        _when(r), "report", body, root="../", latest=latest, version=sem["tool"]["version"], pr_enabled=pr_enabled
+    )
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1572,12 +1584,13 @@ def build_dashboard(reports_dir: Path, out_dir: Path, pr_reports_dir: Path | Non
     Existing files are overwritten and none is deleted: build into a fresh directory.
     """
     reports, skipped = load_reports(reports_dir)
+    pr = pr_reports_dir is not None
     pages: dict[str, str] = {
-        "index.html": render_overview(reports, skipped),
-        "reports.html": render_reports(reports, skipped),
+        "index.html": render_overview(reports, skipped, pr_enabled=pr),
+        "reports.html": render_reports(reports, skipped, pr_enabled=pr),
     }
     for r in reports:
-        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports))
+        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports), pr_enabled=pr)
         pages[f"reports/{r.key}.json"] = (
             json.dumps({"semantic": r.semantic, "execution": r.execution}, indent=2, sort_keys=True, ensure_ascii=False)
             + "\n"

@@ -782,9 +782,15 @@ def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
     assert "R2 · findings-roundtrip · conflicting" in detail_page
     out, _ = built(tmp_path, a=base)
     assert not (out / "pr-impact.html").exists()
+    for page in [out / "index.html", out / "reports.html", *(out / "reports").glob("*.html")]:
+        assert "pr-impact.html" not in page.read_text()
     out2 = tmp_path / "with-pr"
     build_dashboard(tmp_path / "in", out2, source)
     assert (out2 / "pr-impact.html").exists()
+    assert 'href="pr-impact.html"' in (out2 / "index.html").read_text()
+    assert 'href="pr-impact.html"' in (out2 / "reports.html").read_text()
+    detail_pages = list((out2 / "reports").glob("*.html"))
+    assert detail_pages and all('href="../pr-impact.html"' in p.read_text() for p in detail_pages)
     manifest = json.loads((out2 / "pr-impact/index.json").read_text())
     assert manifest["schema_version"] == 1 and len(manifest["reports"]) == 1
     stored = json.loads((out2 / "pr-impact" / manifest["reports"][0]).read_text())
