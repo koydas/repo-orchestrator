@@ -2,9 +2,11 @@ name: Report dashboard
 
 # Builds the static report dashboard (ADR-0012) from report.json files and deploys it to GitHub Pages.
 # One-time setup: repository Settings → Pages → Source: GitHub Actions.
-# Manual only: scheduled scans are not authorized (CLAUDE.md). History lives on the published site itself: every run
+# Daily read-only M1 scan. History lives on the published site itself: every run
 # restores the reports listed in the site's reports/index.json, adds the new one, and republishes them all.
 on:
+  schedule:
+    - cron: "17 11 * * *"
   push:
     branches: [main]
     paths:
@@ -13,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       scan:
-        description: "Report to add before building: none (rebuild from the published history), baseline (offline, pinned fixtures) or live (read-only scan of the six public repositories)"
+        description: "Report to add before building: none (rebuild from the published history), baseline (offline, pinned fixtures) or live (read-only scan of the eight public repositories)"
         type: choice
         options: [none, baseline, live]
         default: none
@@ -30,15 +32,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      artifact: ${{ steps.archive.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,26 +51,30 @@ jobs:
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           mkdir -p _reports _pr_reports
-          if curl -fsS --max-time 30 "$SITE/reports/index.json" -o "$RUNNER_TEMP/manifest.json"; then
-            for f in $(jq -r '.reports[]' "$RUNNER_TEMP/manifest.json"); do
+          if curl -fsS --retry 3 --max-time 30 "$SITE/reports/index.json" -o "$RUNNER_TEMP/manifest.json"; then
+            jq -e '.reports | type == "array"' "$RUNNER_TEMP/manifest.json" >/dev/null
+            jq -r '.reports[]' "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/names"
+            while IFS= read -r f; do
               if [[ "$f" =~ ^[0-9a-f]{32}\.json$ ]]; then
-                curl -fsS --max-time 30 "$SITE/reports/$f" -o "_reports/$f" || echo "not restored: $f"
+                curl -fsS --retry 3 --max-time 30 "$SITE/reports/$f" -o "_reports/$f"
               else
-                echo "ignored manifest entry: $f"
+                echo "::error::Invalid history filename"
+                exit 1
               fi
-            done
+            done < "$RUNNER_TEMP/names"
           else
-            echo "no published history yet"
+            echo "::error::Could not restore published history"
+            exit 1
           fi
       - name: Restore published M2 PR report history
         env:
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          if curl -fsS --max-time 30 "$SITE/pr-impact/index.json" -o "$RUNNER_TEMP/pr-manifest.json"; then
+          if curl -fsS --retry 3 --max-time 30 "$SITE/pr-impact/index.json" -o "$RUNNER_TEMP/pr-manifest.json"; then
             jq -e '.schema_version == 1 and (.reports | type == "array")' "$RUNNER_TEMP/pr-manifest.json"
             while IFS= read -r f; do
-              if [[ "$f" =~ ^[0-9a-f]{32}\\.json$ ]]; then
-                curl -fsS --max-time 30 "$SITE/pr-impact/$f" -o "_pr_reports/$f" || {
+              if [[ "$f" =~ ^[0-9a-f]{32}\.json$ ]]; then
+                curl -fsS --retry 3 --max-time 30 "$SITE/pr-impact/$f" -o "_pr_reports/$f" || {
                   echo "failed to restore M2 history: $f" >&2; exit 1;
                 }
               else
@@ -110,15 +111,32 @@ jobs:
           repo-orchestrator scan --revisions baseline --offline --cache-dir tests/fixtures/baseline \
             --as-of 2026-11-02 --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
       - name: Add a live, read-only report
-        if: inputs.scan == 'live'
+        if: github.event_name == 'schedule' || inputs.scan == 'live'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: repo-orchestrator scan --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
+        run: repo-orchestrator scan --declarations declarations/current --no-store --format json --quiet --output-dir _reports/new || test $? -le 2
       - name: Build the dashboard
         run: repo-orchestrator dashboard --reports _reports --pr-reports _pr_reports --out _site
       - uses: actions/configure-pages@v5
+      - id: archive
+        run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+          name: ${{ steps.archive.outputs.name }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

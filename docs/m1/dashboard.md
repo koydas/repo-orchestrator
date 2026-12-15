@@ -22,7 +22,7 @@ The image above is the **visual** reference (dark navy `#0a0f1d`, cards `#111a2c
 
 | View | File | Contents |
 |---|---|---|
-| Overview | `index.html` | Latest run: status line, outcome counts, the seven statuses, repositories at their pinned commit, the last three findings, recent reports, link to the detailed report. |
+| Overview | `index.html` | Latest run: status line, first three confirmed mismatches with comparisons and fix sites when available, separate policy and incomplete checks with direct evidence links, outcome counts, the seven statuses, repositories at their pinned commit, recent reports, link to the detailed report. |
 | Reports | `reports.html` | Every report, newest first: execution date, run status, confirmed inconsistencies, `cannot_evaluate`, link. Cards on a phone, a table from 760 px. |
 | Report | `reports/<run_key>.html` | Run summary; **Findings** in the report's own order (severity, affected repositories, fingerprint) with policy and relationship ids, explanation, affected repositories, comparison, open questions, where to fix, what to investigate, expandable evidence with links to the pinned file and lines, expandable technical metadata; **other outcomes** by category; technical details (inputs, revisions, coverage, open questions, authorities, exceptions, execution metadata, run-store history). |
 
@@ -32,6 +32,14 @@ Semantics preserved:
 - The **run status** (`complete` / `partial`) is an outlined badge, distinct from outcome badges. A partial run says it may be missing findings and that an absent finding is **not** resolved.
 - A finding's **evidence verification** (quotes re-checked in code) and **conclusion validation** (`validated_by_check`) are two separate labels. There is no confidence score.
 - Run-store history (`execution.history`) is shown when present; a report written with `--no-store` says "not recorded". Nothing is inferred.
+
+## Live comparison
+
+The overview and status prefer the latest default-branch scan over pinned replays. Reports remain in execution order. The static page shows the last scan and next scheduled UTC time. If that time has passed, check Actions for delays or failures.
+
+Maintenance history counts first observations and recurrences after confirmed resolution. Mean duration spans the first detection and first confirmed consistency. The scanner cannot attribute a fix to a person or agent.
+
+Compare complete live reports with identical scope, declaration digest and policies. New and persistent findings link to current evidence. An old fingerprint is resolved only with an explicit consistent result for its policy, relationship and subject. Otherwise it is unconfirmed. Both link to prior evidence. Partial scans show no comparison. The first expanded scan establishes a baseline. This does not modify run-store history.
 
 ## Finding actions
 
@@ -73,15 +81,15 @@ python -m http.server -d _site                              # or open _site/inde
 
 ## Deployment (GitHub Pages)
 
-`.github/workflows/dashboard.yml`, manual (`Actions → Report dashboard → Run workflow`), one-time setup *Settings → Pages → Source: GitHub Actions*:
+`.github/workflows/dashboard.yml`, daily at 11:17 UTC or manual (`Actions → Report dashboard → Run workflow`), one-time setup *Settings → Pages → Source: GitHub Actions*:
 
 | Input `scan` | Effect |
 |---|---|
 | `none` (default; also on push to `main` when the generator changes) | Rebuild from the published history. With no history, the empty state. |
 | `baseline` | Adds the offline report of the pinned baseline (fixtures, no network). |
-| `live` | Adds a read-only scan of the six public repositories with the workflow's `GITHUB_TOKEN` (`contents: read`). |
+| `live` | Adds a read-only scan of the eight public repositories via `--declarations declarations/current` with the workflow's `GITHUB_TOKEN` (`contents: read`). |
 
-Each run downloads the files listed in the live site's `reports/index.json` (names validated as 32 hex characters), adds the new report, builds, and republishes everything. No schedule, no write token, no branch.
+Each run downloads the files listed in the live site's `reports/index.json` (names validated as 32 hex characters), adds the new report, builds, and republishes everything. Scheduled runs use `live`. A failed history download stops publication. The initial deployment requires a published manifest.
 
 ## Design conventions shared with the sibling dashboards
 
@@ -89,7 +97,7 @@ Colour tokens (light and dark by `prefers-color-scheme`, no toggle), the 30 px b
 
 ## Limits
 
-- The Pages site **is** the history. A failed restore shortens it, and deleting the site loses what was not kept elsewhere.
+- The Pages site **is** the history. Deleting the site loses what was not kept elsewhere.
 - No retention policy; each distinct run adds about 300 KB.
 - Reports from CI have no run-store history (`--no-store`).
 - The page shell is a copy of the siblings' tokens, kept in step by hand.

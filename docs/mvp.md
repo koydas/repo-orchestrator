@@ -44,7 +44,7 @@ M1 alone is useful: it would have caught D1 and D2 with no LLM.
 
 | Capability | Why deferred | Prerequisite |
 |---|---|---|
-| Scheduled ecosystem scans | On-demand runs suffice to measure precision; scheduling adds state-sharing questions ([ADR-0008](adr/0008-git-declarations-and-local-sqlite-state.md)) | M1 precision sustained; decision on where the run store lives |
+| Scheduled scans with shared state beyond the daily read-only M1 dashboard | The daily dashboard uses published JSON. Shared persistence adds state-sharing questions ([ADR-0008](adr/0008-git-declarations-and-local-sqlite-state.md)) | M1 precision sustained; decision on where the run store lives |
 | Automatic relationship discovery | Low precision expected; must not drive findings ([ADR-0002](adr/0002-explicit-typed-relationship-model.md)) | Observers' proposals measured against declared relationships |
 | PR comments | First write path; re-entry risk | Level 2 ADR ([ADR-0007](adr/0007-read-only-operation-and-human-gated-remediation.md)), distinct identity |
 | Coordinated issue creation | Re-entry into `autonomous-dev-loop` (`ai-dev-tools` ADR-017 §5) | Level 2 ADR, exclusion from pipeline triggers |

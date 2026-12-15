@@ -360,6 +360,19 @@ def _profile_docs(directory: Path, depth: int = 0) -> dict[str, dict[str, Any]]:
     if parent_dir.resolve() == directory.resolve() or not (parent_dir / "extension.yaml").is_file():
         raise ConfigError(f"{where}: extends must name another profile (a directory with an extension.yaml)")
     docs = _profile_docs(parent_dir, depth + 1)
+    if extension == {"version": 1, "extends": "expanded", "governance": "ADR-0020"}:
+        # Apply owner decisions only to the current profile. Never mutate historical inputs.
+        policies = docs["policies"]["policies"]
+        policies["P1"]["provisional_rules"].pop("numbered_adr_files")
+        policies["P6"]["file_identity"] = "plugin_keys_only"
+        for rel in docs["relationships"]["relationships"]:
+            if rel["id"] in {"R5.chat", "R5.homelab"}:
+                rel["applicability"] = "in_scope"
+                rel.pop("open_question")
+                rel["description"] = "ADR-0020: declared consumer of ai-dev-tools."
+        questions = docs["questions"]["questions"]
+        questions[:] = [q for q in questions if q["id"] not in {"Q1", "Q2", "Q3"}]
+        return docs
     _extend_contracts(docs, extension, where)
     return docs
 

@@ -8,7 +8,7 @@
 
 Repositories that are developed independently still make claims about each other. A consumer pins a producer's schema version. A deployment repository serves the model tags an application hard-codes. A profile states how many ADRs another repository holds. A toolbox decides how every consumer must declare it. Each repository's CI and reviewers check the repository they run in; **nothing checks the claims between them**.
 
-An [opt-in expanded M1 profile](docs/m1/expanded-scope.md) also evaluates the eight-repository ecosystem, including Harness Bench and Repo Orchestrator, without changing the historical baseline.
+An [opt-in expanded M1 profile](docs/m1/expanded-scope.md) also evaluates the eight-repository ecosystem, including Harness Bench and Repo Orchestrator, without changing the historical baseline. Daily scans apply [current governance](docs/adr/0020-current-governance.md) with `--declarations declarations/current`.
 
 This is not hypothetical. Reading six public `koydas` repositories at fixed commits ([ecosystem baseline](docs/research/ecosystem-baseline.md)) found, among others:
 
@@ -33,6 +33,8 @@ repo-orchestrator scan --revisions baseline --offline --cache-dir tests/fixtures
 Exit codes: 0 no finding · 1 findings · 2 incomplete evaluation · 3 configuration/runtime error ([usage](docs/m1/usage.md)); for `analyze-pr` 1 means an *introduced* finding, and a pre-existing finding never fails it ([usage](docs/m2/usage.md)); with `--investigate` a fifth code, 4, means a human validation is pending and `insufficient_evidence` is exit 2, never a pass ([usage](docs/m3/usage.md)). On the pinned baseline the scan reports exactly the two documented inconsistencies (D1, D2, with D2 attributed to `autonomous-dev-loop`'s own README), two policy questions (N2, H1) and no false finding on the negative controls ([evaluation](docs/m1/evaluation.md)).
 
 ## Report dashboard (M1)
+
+GitHub Actions scans eight public repositories daily at 11:17 UTC. The [dashboard](https://koydas.github.io/repo-orchestrator/) shows the latest live scan, next scheduled scan and changes since the previous comparable complete scan. The CLI default remains six repositories.
 
 `repo-orchestrator dashboard` turns the `report.json` files into a static, read-only site: **Overview** (latest run), **Reports** (history) and **Report** detail (findings, other outcomes, pinned evidence). No service, no script, no new dependency; confirmed inconsistencies, unknowns and policy questions are never mixed, and a partial run says it may be missing findings. The mockup below is the visual reference; what it shows that M1 does not produce (coherence percentages, trends, a "Run" button) is deliberately not implemented. Each finding carries three human-gated drafts, **Open issue**, **Create prompt** and **Create PR**: pre-filled GitHub links and a text block, nothing is created by the dashboard ([ADR-0014](docs/adr/0014-finding-actions-as-human-submitted-drafts.md)) ([details](docs/m1/dashboard.md#the-mockup-is-a-reference-not-a-specification), [ADR-0012](docs/adr/0012-static-report-dashboard.md)).
 
@@ -116,7 +118,7 @@ Grounded in the [baseline](docs/research/ecosystem-baseline.md). The first four 
 | M4 Remediation plans | Ordered plans, three-tier ADR compatibility, regression detection | Not started |
 | M5 Optimization opportunities | Opportunity lifecycle, benefit/cost/risk assessment, human decision | Not started |
 
-Deferred, each behind its own ADR: scheduled scans, PR comments, coordinated issues and PRs, automatic relationship discovery, longitudinal metrics. See [MVP](docs/mvp.md).
+Deferred, each behind its own ADR: PR comments, coordinated issues and PRs, automatic relationship discovery, longitudinal metrics. See [MVP](docs/mvp.md).
 
 ## Documentation
 
@@ -134,7 +136,7 @@ Deferred, each behind its own ADR: scheduled scans, PR comments, coordinated iss
 | [Report dashboard](docs/m1/dashboard.md) | Static, read-only viewer for the reports (Overview, Reports, Report detail) and its GitHub Pages deployment |
 | [M2](docs/m2/README.md) | What is implemented for PR analysis: usage, impact model, report format, evaluation, limitations |
 | [M3](docs/m3/README.md) | What is implemented for the bounded investigation: usage, report format, budgets, evaluation, limitations |
-| [ADRs](docs/adr/README.md) | Nineteen Proposed decisions |
+| [ADRs](docs/adr/README.md) | Twenty Proposed decisions |
 | [Claude Code](docs/claude-code.md) | `ai-dev-tools` toolbox, repository rules (`CLAUDE.md`) and skills |
 
 ## Relation to the rest of the ecosystem

@@ -16,6 +16,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import quote
@@ -525,6 +526,8 @@ details.panel { border: 1px solid var(--border); border-radius: var(--radius); b
 .ev { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 13px; }
 pre { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; } .jump a { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-weight: 600; }
+.proof { color: var(--link); font-weight: 600; }
+.row-link:hover .proof { text-decoration: underline; }
 .row-link { display: block; color: inherit; } .row-link:hover { text-decoration: none; }
 .tabbar { display: none; }
 footer { max-width: 1160px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 13px; }
@@ -558,7 +561,15 @@ def _masthead(title: str, lede: str) -> str:
 
 
 def _layout(
-    title: str, page: str, body: str, *, root: str, latest: Report | None, version: str | None, masthead: str = "", pr_enabled: bool = False
+    title: str,
+    page: str,
+    body: str,
+    *,
+    root: str,
+    latest: Report | None,
+    version: str | None,
+    masthead: str = "",
+    pr_enabled: bool = False,
 ) -> str:
     def nav(href: str, label: str, key: str) -> str:
         return f'<a href="{root}{href}"{_CURRENT if page == key else ""}>{label}</a>'
@@ -963,6 +974,175 @@ def _empty_html(skipped: Sequence[Skipped]) -> str:
     )
 
 
+def _attention(r: Report) -> str:
+    """Show report evidence in source order, keeping incomplete checks separate."""
+    sem = r.semantic
+    url = f"reports/{r.key}.html"
+    rows = []
+    for f in sem["findings"][:3]:
+        comparison = f["comparison"] or {}
+        values = ""
+        if "left" in comparison and "right" in comparison:
+            values = f"<div>{_code(comparison['left'])} vs {_code(comparison['right'])}</div>"
+        sites = " · ".join(_code(f"{x['repo']}/{x['path']}") for x in f["fix_sites"])
+        rows.append(
+            f'<li><a class="row-link" href="{url}#f-{e(f["fingerprint"])}">'
+            f'<div class="item-head">{_pill(_SEVERITY_TONE[f["severity"]], f["severity"].capitalize())}'
+            f'<strong>{e(f["subject"])}</strong><span class="note">{e(", ".join(f["affected_repos"]))}</span></div>'
+            f"<div>{e(f['reason'])}</div>{values}"
+            + (f"<div>Check {sites}</div>" if sites else "")
+            + '<span class="proof">View evidence →</span></a></li>'
+        )
+    blocks = []
+    if rows:
+        blocks.append(
+            f'<section class="card"><div class="card-head"><h2>Confirmed mismatches</h2>'
+            f'<a href="{url}#findings">View all ({sem["summary"]["by_status"]["inconsistent"]}) →</a></div>'
+            f'<ul class="plain">{"".join(rows)}</ul></section>'
+        )
+    for key, title, _ in _OTHER:
+        if key in ("consistent", "excepted"):
+            continue
+        links = [
+            f'<li><a href="{url}#o-{key}-{i}">{e(o["subject"])}</a> · {e(o["reason"])}</li>'
+            for i, o in enumerate(sem[key])
+            if o["cause_class"] != "by_design"
+        ]
+        if links:
+            blocks.append(
+                f'<section class="card"><div class="card-head"><h2>{e(title)}</h2>'
+                f'<a href="{url}#{key}">View section →</a></div><ul class="plain">{"".join(links[:3])}</ul></section>'
+            )
+    if sem["run_status"] == "partial":
+        blocks.append('<p class="notice warn">Partial coverage. A missing finding is not proof of resolution.</p>')
+    if note := _investigation_note(sem):
+        blocks.append(f'<p class="notice">{e(note)} · <a href="{url}">Open report →</a></p>')
+    return "".join(blocks)
+
+
+def _live(r: Report) -> bool:
+    inputs = r.semantic["inputs"]
+    return not inputs.get("overlay_digest") and {x["requested"] for x in inputs["revisions"]} == {"HEAD"}
+
+
+def _latest(reports: Sequence[Report]) -> Report:
+    """Keep offline replays out of the live overview."""
+    return next((r for r in reports if _live(r)), reports[0])
+
+
+def _changes(current: Report, previous: Report) -> str:
+    """Absence alone never resolves a finding."""
+    now = current.semantic["findings"]
+    before = previous.semantic["findings"]
+    seen = {f["fingerprint"] for f in before}
+    active = {f["fingerprint"] for f in now}
+    groups: dict[str, list[str]] = {"New": [], "Persistent": [], "Resolved": [], "Unconfirmed": []}
+
+    def subject(f: Mapping[str, Any]) -> tuple[str, str, str]:
+        return f["policy_id"], f["relationship_id"], f["subject"]
+
+    def link(r: Report, f: Mapping[str, Any]) -> str:
+        label = " · ".join(subject(f))
+        return f'<a href="reports/{r.key}.html#f-{e(f["fingerprint"])}">{e(label)}</a>'
+
+    for f in now:
+        groups["Persistent" if f["fingerprint"] in seen else "New"].append(link(current, f))
+    consistent = {subject(row) for row in current.semantic["consistent"]}
+    for f in before:
+        if f["fingerprint"] not in active:
+            groups["Resolved" if subject(f) in consistent else "Unconfirmed"].append(link(previous, f))
+    rows = []
+    for name, items in groups.items():
+        if items:
+            links = "".join(f"<li>{item}</li>" for item in items)
+            rows.append(f"<details><summary>{name} ({len(items)})</summary><ul>{links}</ul></details>")
+        elif name != "Unconfirmed":
+            rows.append(f'<div class="note">{name} (0)</div>')
+    return "".join(rows)
+
+
+def _freshness(r: Report, reports: Sequence[Report]) -> str:
+    """Display the next expected update without a browser script or wall clock."""
+    if not _live(r):
+        return '<p class="note">Historical snapshot · no live scan available</p>'
+    inputs = r.semantic["inputs"]
+    stamp = f"Last live scan · {e(_when(r))} · {len(inputs['scope'])} repositories"
+    if r.started_at:
+        try:
+            start = datetime.fromisoformat(r.started_at)
+            due = start.replace(hour=11, minute=17, second=0)
+            if due <= start:
+                due += timedelta(days=1)
+            stamp += f" · Next scheduled scan: {_fmt_dt(due.strftime('%Y-%m-%dT%H:%M:%SZ'))}"
+        except (ValueError, OverflowError):
+            pass
+    keys = ("scope", "declarations_digest", "policies")
+    previous = next(
+        (
+            p
+            for p in reports
+            if p.when < r.when
+            and _live(p)
+            and p.semantic["run_status"] == "complete"
+            and all(p.semantic["inputs"].get(k) == inputs.get(k) for k in keys)
+        ),
+        None,
+    )
+    if r.semantic["run_status"] != "complete":
+        body = "Partial scan · comparison unavailable"
+    elif previous is None:
+        body = "Waiting for a second comparable live scan"
+    else:
+        body = f'<p>Compared with <a href="reports/{previous.key}.html">{e(_when(previous))}</a></p>'
+        body += f'<div class="grid g2">{_changes(r, previous)}</div>'
+    return f'<section class="card"><h2>{stamp}</h2>{body}</section>'
+
+
+def _maintenance(latest: Report, reports: Sequence[Report]) -> str:
+    """Count observed episodes only across comparable, complete live scans."""
+    if not _live(latest):
+        return ""
+    active: dict[tuple[str, str, str], float] = {}
+    closed: set[tuple[str, str, str]] = set()
+    durations: list[float] = []
+    episodes = repeated = scans = 0
+    for report in sorted(reports, key=lambda item: item.when):
+        sem = report.semantic
+        if not _live(report) or sem["run_status"] != "complete" or not report.started_at:
+            continue
+        if any(
+            sem["inputs"].get(k) != latest.semantic["inputs"].get(k)
+            for k in ("scope", "declarations_digest", "policies")
+        ):
+            continue
+        try:
+            instant = datetime.fromisoformat(report.started_at)
+            if instant.tzinfo is None:
+                continue
+            now = instant.timestamp()
+        except (ValueError, OSError, OverflowError):
+            continue
+        scans += 1
+        for group in ("findings", "consistent"):
+            for row in sem[group]:
+                key = row["policy_id"], row["relationship_id"], row["subject"]
+                if group == "findings" and key not in active:
+                    episodes += 1
+                    repeated += int(key in closed)
+                    active[key] = now
+                elif group == "consistent" and key in active:
+                    durations.append((now - active.pop(key)) / 3600)
+                    closed.add(key)
+    mean = f"{sum(durations) / len(durations):.1f} h" if durations else "—"
+    rate = f"{repeated / episodes:.0%}" if episodes else "—"
+    return (
+        f'<section class="card"><h2>Maintenance history</h2><p>{scans} complete live scans under the same rules</p>'
+        f"<p>{episodes} finding episodes · {len(durations)} confirmed resolutions · {rate} recurring episodes</p>"
+        f'<p class="note">Mean time from detection to confirmed consistency: {mean}. '
+        "Automatic fixes and human interventions are not recorded by the scanner.</p></section>"
+    )
+
+
 def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
     if not reports:
         return _layout(
@@ -974,9 +1154,8 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
             version=None,
             masthead=_masthead("Overview", "Cross-repository coherence reports."),
         )
-    r = reports[0]
+    r = _latest(reports)
     sem, ctx = r.semantic, _ctx(r)
-    by = sem["summary"]["by_status"]
     findings = sem["findings"]
     repos = "".join(
         f"<li><div class='split'><span>{_repo_html(ctx, rev['repo'])}</span><span>"
@@ -989,29 +1168,14 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
         + "</span></div></li>"
         for rev in sem["inputs"]["revisions"]
     )
-    if findings:
-        shown = "".join(
-            f"<li><a class='row-link' href='reports/{r.key}.html#f-{e(f['fingerprint'])}'><div class='item-head'>"
-            f"{_pill(_SEVERITY_TONE[f['severity']], f['severity'].capitalize())}<strong>{e(', '.join(f['affected_repos']))}</strong>"
-            f"<span class='chip'>{e(f['policy_id'])}</span></div><div class='note'>{e(f['reason'])}</div></a></li>"
-            for f in findings[:3]
-        )
-        latest_findings = f'<ul class="plain">{shown}</ul>'
-    else:
-        latest_findings = (
-            '<p class="note">No confirmed inconsistency in this run.'
-            + (" The run is partial: that is not proof that none exists." if sem["run_status"] == "partial" else "")
-            + "</p>"
-        )
     recent = "".join(_report_row(x) for x in reports[:RECENT])
     body = f"""<div class="head"><a class="btn" href="reports/{r.key}.html">Open the detailed report →</a></div>
-{_skipped_html(skipped)}{_status_line(r)}{_tiles(sem)}
+{_skipped_html(skipped)}{_status_line(r)}{_freshness(r, reports)}{_attention(r)}{_tiles(sem)}{_maintenance(r, reports)}
 <div class="grid g2">
 <section class="card"><div class="card-head"><h2>Latest run</h2>{_run_pill(sem["run_status"])}</div>
 <p class="note">{e(_when(r))} · {e(_scope_label(sem))} · as of {e(_fmt_date(sem["inputs"]["as_of"]))}</p>{_breakdown(sem)}</section>
 <section class="card"><div class="card-head"><h2>Repositories ({len(sem["inputs"]["revisions"])})</h2><span class="note">pinned commits of this run</span></div><ul class="plain">{repos}</ul></section>
-<section class="card"><div class="card-head"><h2>Recent reports</h2><a href="reports.html">View all →</a></div><ul class="plain">{recent}</ul></section>
-<section class="card"><div class="card-head"><h2>Latest findings</h2><a href="reports/{r.key}.html#findings">View all ({by["inconsistent"]}) →</a></div>{latest_findings}</section>
+<section class="card" style="grid-column: 1 / -1"><div class="card-head"><h2>Recent reports</h2><a href="reports.html">View all →</a></div><ul class="plain">{recent}</ul></section>
 </div>"""
     return _layout(
         "Overview",
@@ -1038,9 +1202,8 @@ def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str
     )
     body = f"""<div class="head"><div><h1>Reports</h1><p class="sub">{e(_plural(len(reports), "report"))}, newest first. A run repeated with identical inputs and result is listed once.</p></div></div>
 {_skipped_html(skipped)}<div class="card"><table class="stack"><thead><tr><th>Executed</th><th>Run</th><th class="num">Inconsistent</th><th class="num">Cannot evaluate</th><th>Report</th></tr></thead><tbody>{rows}</tbody></table></div>"""
-    return _layout(
-        "Reports", "reports", body, root="", latest=reports[0], version=reports[0].semantic["tool"]["version"]
-    )
+    latest = _latest(reports)
+    return _layout("Reports", "reports", body, root="", latest=latest, version=latest.semantic["tool"]["version"])
 
 
 _OTHER = (
@@ -1232,7 +1395,7 @@ def status_json(reports: Sequence[Report]) -> str:
     if not reports:
         data: dict[str, Any] = {"generated_at": None, "status": "warn", "headline": "no report published"}
     else:
-        sem = reports[0].semantic
+        sem = _latest(reports).semantic
         n = sem["summary"]["by_status"]["inconsistent"]
         status = "bad" if n else "warn" if sem["run_status"] == "partial" else "ok"
         parts = [f"{n} confirmed inconsistenc{'y' if n == 1 else 'ies'}"] if n else []
@@ -1243,7 +1406,6 @@ def status_json(reports: Sequence[Report]) -> str:
             "headline": " · ".join(parts) or "no confirmed inconsistency",
         }
     return json.dumps({"schema_version": 1, "app": "repo-orchestrator", **data}, indent=2) + "\n"
-
 
 
 def _pr_impact_pages(directory: Path) -> dict[str, str]:
@@ -1262,44 +1424,78 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
             pr = sem["inputs"]["pull_request"]
             gate = sem["gate"]
             groups = sem["findings"]
-            if sem.get("kind") != "pr_impact" or digest({k: v for k, v in sem.items() if k != "result_digest"}) != sem["result_digest"]:
+            if (
+                sem.get("kind") != "pr_impact"
+                or digest({k: v for k, v in sem.items() if k != "result_digest"}) != sem["result_digest"]
+            ):
                 continue
             slug, number = pr["slug"], pr["number"]
-            if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug) or type(number) is not int:
+            if (
+                not isinstance(slug, str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug)
+                or type(number) is not int
+            ):
                 continue
             if gate["result"] not in ("pass", "fail", "incomplete"):
                 continue
-            if any(not isinstance(groups.get(k), list) for k in ("introduced", "pre_existing", "resolved", "undetermined")):
+            if any(
+                not isinstance(groups.get(k), list) for k in ("introduced", "pre_existing", "resolved", "undetermined")
+            ):
                 continue
             key = sem["result_digest"][:32]
+
             def rows(label: str, items: list[dict[str, Any]]) -> str:
                 if not items:
                     return f"<p class='note'>No {e(label.lower())} findings.</p>"
-                return "<ul class='plain'>" + "".join(
-                    "<li class='card'><strong>" + e(x.get("relationship_id")) + " · " + e(x.get("policy_id")) +
-                    "</strong><p>" + e(x.get("reason")) + "</p><p class='note'>Consumers: " +
-                    e(", ".join(x.get("affected_repos", []))) + "</p></li>" for x in items
-                ) + "</ul>"
+                return (
+                    "<ul class='plain'>"
+                    + "".join(
+                        "<li class='card'><strong>"
+                        + e(x.get("relationship_id"))
+                        + " · "
+                        + e(x.get("policy_id"))
+                        + "</strong><p>"
+                        + e(x.get("reason"))
+                        + "</p><p class='note'>Consumers: "
+                        + e(", ".join(x.get("affected_repos", [])))
+                        + "</p></li>"
+                        for x in items
+                    )
+                    + "</ul>"
+                )
+
             impact = sem.get("impact", [])
             consumers = sorted({r for x in impact for r in x.get("affected_repos", []) if isinstance(r, str)})
             evidence = sem.get("executable_verification")
             attestations = evidence.get("attestations", []) if isinstance(evidence, dict) else []
-            attest = "Consumer test attestations: " + ("provided (separate from gate)" if attestations else "not provided")
+            attest = "Consumer test attestations: " + (
+                "provided (separate from gate)" if attestations else "not provided"
+            )
             scope = sem["inputs"].get("revisions", [])
             pinned = sorted({str(x.get("repo")) for x in scope if isinstance(x, dict) and x.get("repo")})
-            scope_html = "<section class='card'><h2>Analysed repository scope</h2><p>" + e(
-                ", ".join(pinned) if pinned else "Revision scope not recorded"
-            ) + "</p><p class='note'>Scope is taken from this report, not inferred from the current profile. "
+            scope_html = (
+                "<section class='card'><h2>Analysed repository scope</h2><p>"
+                + e(", ".join(pinned) if pinned else "Revision scope not recorded")
+                + "</p><p class='note'>Scope is taken from this report, not inferred from the current profile. "
+            )
             "The historical six-repository benchmark is separate from the opt-in expanded profile.</p></section>"
             contracts = {"R2": "ADL → AI Dev Tools · findings.json", "R12": "ADL → Harness Bench · consumed interfaces"}
             contract_rows = []
             for entry in impact:
                 rid = str(entry.get("relationship_id", entry.get("id", "")))
                 if rid in contracts:
-                    contract_rows.append("<li><strong>" + e(contracts[rid]) + "</strong> · " +
-                                         e(", ".join(entry.get("affected_repos", []))) + "</li>")
-            contract_html = ("<section class='card'><h2>Consumer contracts</h2><ul>" +
-                             "".join(contract_rows) + "</ul></section>") if contract_rows else ""
+                    contract_rows.append(
+                        "<li><strong>"
+                        + e(contracts[rid])
+                        + "</strong> · "
+                        + e(", ".join(entry.get("affected_repos", [])))
+                        + "</li>"
+                    )
+            contract_html = (
+                ("<section class='card'><h2>Consumer contracts</h2><ul>" + "".join(contract_rows) + "</ul></section>")
+                if contract_rows
+                else ""
+            )
             evidence_html = ""
             if isinstance(evidence, dict):
                 checks = evidence.get("relationships", [])
@@ -1307,10 +1503,28 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                 evidence_html = "<section class='card'><h2>Executable verification (non-gating)</h2>"
                 for check in checks if isinstance(checks, list) else []:
                     if isinstance(check, dict):
-                        evidence_html += "<p>" + e(check.get("relationship_id")) + " · " + e(check.get("check")) +                                          " · " + e(check.get("result", check.get("status", "not provided"))) + "</p>"
+                        evidence_html += (
+                            "<p>"
+                            + e(check.get("relationship_id"))
+                            + " · "
+                            + e(check.get("check"))
+                            + " · "
+                            + e(check.get("result", check.get("status", "not provided")))
+                            + "</p>"
+                        )
                 for att in att_rows if isinstance(att_rows, list) else []:
                     if isinstance(att, dict):
-                        evidence_html += "<p>" + e(att.get("check", att.get("name"))) + " · " +                                          e(att.get("match")) + " · " + e(att.get("result", "no result")) +                                          " · log verified: " + e(att.get("log_verified", False)) + "</p>"
+                        evidence_html += (
+                            "<p>"
+                            + e(att.get("check", att.get("name")))
+                            + " · "
+                            + e(att.get("match"))
+                            + " · "
+                            + e(att.get("result", "no result"))
+                            + " · log verified: "
+                            + e(att.get("log_verified", False))
+                            + "</p>"
+                        )
                 evidence_html += "<p class='note'>Attestations never change the static gate or exit code.</p></section>"
             body = (
                 f"<div class='card'><h1>{e(slug)} #{number}</h1>"
@@ -1320,23 +1534,35 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                 f"<p class='note'>{e(attest)}. Static results and executable evidence are distinct.</p></div>"
             )
             body += scope_html + contract_html + evidence_html
-            for label, field in (("Introduced breakages", "introduced"), ("Undetermined", "undetermined"),
-                                 ("Pre-existing findings", "pre_existing"), ("Resolved", "resolved")):
+            for label, field in (
+                ("Introduced breakages", "introduced"),
+                ("Undetermined", "undetermined"),
+                ("Pre-existing findings", "pre_existing"),
+                ("Resolved", "resolved"),
+            ):
                 body += f"<section><h2>{label} ({len(groups[field])})</h2>{rows(label, groups[field])}</section>"
             unevaluated = sem.get("unevaluated", [])
             body += f"<section><h2>Insufficient evidence ({len(unevaluated)})</h2>{rows('Insufficient evidence', unevaluated)}</section>"
             published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-            pages[f"pr-impact/{key}.html"] = _layout("PR impact", "pr-impact", body, root="../", latest=None, version=None, pr_enabled=True)
-            cards.append(f"<li><a class='row-link' href='pr-impact/{key}.html'><strong>{e(slug)} #{number}</strong>"
-                         f"<span class='note'> · {e(gate['result'])} · {len(consumers)} consumers</span></a></li>")
+            pages[f"pr-impact/{key}.html"] = _layout(
+                "PR impact", "pr-impact", body, root="../", latest=None, version=None, pr_enabled=True
+            )
+            cards.append(
+                f"<li><a class='row-link' href='pr-impact/{key}.html'><strong>{e(slug)} #{number}</strong>"
+                f"<span class='note'> · {e(gate['result'])} · {len(consumers)} consumers</span></a></li>"
+            )
         except (ValueError, KeyError, TypeError, AttributeError, OSError, UnicodeDecodeError):
             continue
     body = "<h1>PR impact</h1><p class='note'>Read-only M2 analyses; no PR is executed or fetched by this page.</p>"
     body += "<ul class='plain'>" + "".join(cards) + "</ul>" if cards else "<p>No PR impact reports provided.</p>"
-    pages["pr-impact.html"] = _layout("PR impact", "pr-impact", body, root="", latest=None, version=None, pr_enabled=True)
+    pages["pr-impact.html"] = _layout(
+        "PR impact", "pr-impact", body, root="", latest=None, version=None, pr_enabled=True
+    )
     for key, content in published.items():
         pages[f"pr-impact/{key}.json"] = content
-    pages["pr-impact/index.json"] = json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\n"
+    pages["pr-impact/index.json"] = (
+        json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\n"
+    )
     return pages
 
 
@@ -1351,7 +1577,7 @@ def build_dashboard(reports_dir: Path, out_dir: Path, pr_reports_dir: Path | Non
         "reports.html": render_reports(reports, skipped),
     }
     for r in reports:
-        pages[f"reports/{r.key}.html"] = render_report(r, reports[0])
+        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports))
         pages[f"reports/{r.key}.json"] = (
             json.dumps({"semantic": r.semantic, "execution": r.execution}, indent=2, sort_keys=True, ensure_ascii=False)
             + "\n"

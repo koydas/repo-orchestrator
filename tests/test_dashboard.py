@@ -124,6 +124,32 @@ def test_overview_shows_the_report_numbers_and_no_invented_metric(tmp_path, base
     assert "Run scan" not in html and "<button" not in html
 
 
+def test_overview_leads_with_the_difference_and_links_to_the_exact_finding(tmp_path, base):
+    def edit(sem):
+        sem["findings"][0].update(
+            comparison={"left": "v1", "right": "v2"},
+            fix_sites=[{"repo": "example", "path": "README.md", "reason": "Check version"}],
+        )
+
+    report = forge(base, edit)
+    out, _ = built(tmp_path, a=report)
+    html = page(out, "index.html")
+    first = report["semantic"]["findings"][0]
+    assert html.index("Confirmed mismatches") < html.index('class="tiles"')
+    assert f'#f-{first["fingerprint"]}"' in html
+    assert "<code>v1</code> vs <code>v2</code>" in html and "example/README.md" in html
+
+
+def test_overview_links_incomplete_checks_without_reindexing_by_design_rows(tmp_path, partial):
+    out, _ = built(tmp_path, a=partial)
+    html = page(out, "index.html")
+    items = partial["semantic"]["insufficient_evidence"]
+    assert any(item["cause_class"] != "by_design" for item in items)
+    for i, item in enumerate(items):
+        anchor = f'#o-insufficient_evidence-{i}"'
+        assert (anchor in html) == (item["cause_class"] != "by_design")
+
+
 def test_detail_lists_findings_with_ids_evidence_fix_sites_and_open_questions(tmp_path, base):
     out, _ = built(tmp_path, a=base)
     html = detail(out, run_key(base["semantic"]))
@@ -538,9 +564,11 @@ def test_the_dashboard_module_reads_reports_only(tmp_path):
     assert relative == {"models", "report"}  # no engine, collector, policy or store: a read-only projection
 
 
-def test_the_dashboard_workflow_is_manual_read_only_and_keeps_history_on_pages():
+def test_the_dashboard_workflow_is_daily_and_manual_read_only_and_keeps_history_on_pages():
     wf = (ROOT / ".github" / "workflows" / "dashboard.yml").read_text()
-    assert "schedule:" not in wf and "cron" not in wf  # scheduled scans are not authorized (CLAUDE.md)
+    assert 'cron: "17 11 * * *"' in wf
+    assert "github.event_name == 'schedule' || inputs.scan == 'live'" in wf
+    assert "scan --declarations declarations/current --no-store" in wf
     assert "workflow_dispatch" in wf and "contents: read" in wf and "contents: write" not in wf
     assert "--no-store" in wf and "repo-orchestrator dashboard" in wf and "deploy-pages" in wf
     assert "^[0-9a-f]{32}\\.json$" in wf  # the manifest is data: file names are validated before use
@@ -771,3 +799,34 @@ def test_pr_impact_rejects_tampered_semantics(tmp_path: Path):
     pages = _pr_impact_pages(source)
     assert "No PR impact reports provided" in pages["pr-impact.html"]
     assert set(pages) == {"pr-impact.html", "pr-impact/index.json"}
+
+
+def test_live_comparison_requires_matching_complete_scans():
+    from repo_orchestrator.dashboard import _freshness, _latest
+
+    def report(day, findings, consistent=()):
+        inputs = {"scope": ["adl"], "revisions": [{"requested": "HEAD"}], "policies": [], "declarations_digest": "d"}
+        sem = {"inputs": inputs, "findings": findings, "consistent": consistent, "run_status": "complete"}
+        return Report(str(day), sem, {"started_at": f"2026-12-{day}T11:19:00Z"}, ())
+
+    def row(key):
+        return {"policy_id": "P1", "relationship_id": "R1.adl", "subject": key, "fingerprint": key}
+
+    old = report(10, [row("a"), row("b"), row("c")])
+    new = report(11, [row("b"), row("d")], [row("a")])
+    replay = report(12, [])
+    replay.semantic["inputs"]["revisions"][0]["requested"] = "baseline"
+    runs = [replay, new, old]
+    assert _latest(runs) is new
+    html = _freshness(new, runs)
+    for name in ("New", "Persistent", "Resolved", "Unconfirmed"):
+        assert f"{name} (1)" in html
+    assert "reports/10.html#f-a" in html and "reports/11.html#f-d" in html
+    assert "Dec 12, 2026 · 11:17 UTC" in html
+    old.semantic["inputs"]["scope"] = ["profile"]
+    assert "Waiting" in _freshness(new, runs)
+    old.semantic["inputs"]["scope"] = ["adl"]
+    old.semantic["run_status"] = "partial"
+    assert "Waiting" in _freshness(new, runs)
+    new.semantic["run_status"] = "partial"
+    assert "comparison unavailable" in _freshness(new, runs)
