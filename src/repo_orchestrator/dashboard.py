@@ -1509,7 +1509,7 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                             + " · "
                             + e(check.get("check"))
                             + " · "
-                            + e(check.get("result", check.get("status", "not provided")))
+                            + e(check.get("executable", "not_provided"))
                             + "</p>"
                         )
                 for att in att_rows if isinstance(att_rows, list) else []:

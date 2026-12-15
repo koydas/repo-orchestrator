@@ -751,7 +751,7 @@ def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
         },
         "gate": {"result": "fail"},
         "executable_verification": {
-            "relationships": [{"relationship_id": "R2", "check": "findings-roundtrip", "result": "pass"}],
+            "relationships": [{"relationship_id": "R2", "check": "findings-roundtrip", "executable": "conflicting"}],
             "attestations": [{"check": "findings-roundtrip", "match": "head", "result": "pass", "log_verified": True}],
         },
         "run_status": "complete",
@@ -779,6 +779,7 @@ def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
     assert "ADL → AI Dev Tools" in detail_page
     assert "findings-roundtrip" in detail_page
     assert "log verified: True" in detail_page
+    assert "R2 · findings-roundtrip · conflicting" in detail_page
     out, _ = built(tmp_path, a=base)
     assert not (out / "pr-impact.html").exists()
     out2 = tmp_path / "with-pr"
