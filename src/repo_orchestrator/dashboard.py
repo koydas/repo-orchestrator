@@ -1553,6 +1553,21 @@ def _pr_impact_pages(directory: Path) -> dict[str, str]:
                 ("Resolved", "resolved"),
             ):
                 body += f"<section><h2>{label} ({len(groups[field])})</h2>{rows(label, groups[field])}</section>"
+            reasons = [r for r in gate.get("incomplete_reasons") or [] if isinstance(r, str)]
+            problems = [x for x in sem.get("problems") or [] if isinstance(x, dict)]
+            collection = "".join(f"<li class='card'><p>{e(r)}</p></li>" for r in reasons) + "".join(
+                f"<li class='card'><strong>{e(x.get('side'))} · {e(x.get('cause'))}</strong><p>{e(x.get('detail'))}</p></li>"
+                for x in problems
+            )
+            body += (
+                f"<section><h2>Collection problems ({len(problems)})</h2>"
+                + (
+                    f"<ul class='plain'>{collection}</ul>"
+                    if collection
+                    else "<p class='note'>No collection problems.</p>"
+                )
+                + "</section>"
+            )
             unevaluated = sem.get("unevaluated", [])
             body += f"<section><h2>Insufficient evidence ({len(unevaluated)})</h2>{rows('Insufficient evidence', unevaluated)}</section>"
             published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\n"

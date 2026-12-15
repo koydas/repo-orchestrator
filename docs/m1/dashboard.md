@@ -111,7 +111,7 @@ The dashboard can also render existing M2 `pr-impact.json` files as a separate, 
 repo-orchestrator dashboard --reports reports --pr-reports pr-analyses --out _site
 ```
 
-The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
+The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, collection problems (the run's `problems` and the gate's incomplete reasons, so an incomplete run without evaluated outcomes still says why), and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
 
 This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged and no page links to a PR view. With it, every page (overview, reports, report details and the PR pages) carries a **PR impact** link in both navigation bars. Publication on GitHub Pages is a manual workflow input (below); no PR scan, write permission or scheduled job is introduced.
 

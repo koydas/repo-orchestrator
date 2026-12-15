@@ -797,6 +797,33 @@ def test_pr_impact_view_is_opt_in_and_preserves_gate(tmp_path: Path, base):
     assert stored["semantic"]["result_digest"] == sem["result_digest"]
 
 
+def test_pr_impact_shows_collection_problems_of_an_incomplete_run(tmp_path: Path):
+    """An unreadable PR leaves `unevaluated` empty: the reasons live in problems and gate.incomplete_reasons."""
+    from repo_orchestrator.dashboard import _pr_impact_pages
+
+    source = tmp_path / "pr"
+    source.mkdir()
+    sem = {
+        "kind": "pr_impact",
+        "inputs": {
+            "revisions": [],
+            "pull_request": {"slug": "koydas/autonomous-dev-loop", "number": 7, "base_sha": None, "head_sha": None},
+        },
+        "gate": {"result": "incomplete", "incomplete_reasons": ["pull request <unreadable>"]},
+        "run_status": "partial",
+        "impact": [],
+        "findings": {"introduced": [], "pre_existing": [], "resolved": [], "undetermined": []},
+        "problems": [{"side": "pr", "cause": "not_found", "detail": "GET pulls/7 returned 404"}],
+        "unevaluated": [],
+    }
+    sem["result_digest"] = digest(sem)
+    write(source, "pr-impact.json", {"semantic": sem, "execution": {}})
+    page = next(v for k, v in _pr_impact_pages(source).items() if k.endswith(".html") and k.startswith("pr-impact/"))
+    assert "Collection problems (1)" in page
+    assert "pull request &lt;unreadable&gt;" in page
+    assert "pr · not_found" in page and "GET pulls/7 returned 404" in page
+
+
 def test_pr_impact_rejects_tampered_semantics(tmp_path: Path):
     from repo_orchestrator.dashboard import _pr_impact_pages
 
