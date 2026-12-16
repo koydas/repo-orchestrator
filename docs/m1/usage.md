@@ -66,4 +66,4 @@ The cache directory is safe to delete; it only saves requests.
 repo-orchestrator dashboard --reports reports --out _site
 ```
 
-Renders every `report.json` under `--reports` as a static HTML dashboard in `--out` (default `_site`). Exit 0, or 3 if `--reports` does not exist; unusable files are warned about and skipped. See [Report dashboard](dashboard.md).
+Renders every `report.json` under `--reports` as a static HTML dashboard in `--out` (default `_site`). Exit 0, or 3 if `--reports` does not exist; unusable files are warned about and skipped. `--pr-reports DIR` (opt-in) also renders the M2 `pr-impact.json` files of DIR as a separate PR impact view. See [Report dashboard](dashboard.md).

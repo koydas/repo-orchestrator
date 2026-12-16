@@ -102,3 +102,29 @@ Colour tokens (light and dark by `prefers-color-scheme`, no toggle), the 30 px b
 - Reports from CI have no run-store history (`--no-store`).
 - The page shell is a copy of the siblings' tokens, kept in step by hand.
 - Responsive and theme behaviour were checked in Chromium at 375, 768, 1366 and 1920 px in both schemes (no horizontal overflow); there is no browser test in CI, by choice: no new dependency.
+
+## Opt-in M2 PR impact view
+
+The dashboard can also render existing M2 `pr-impact.json` files as a separate, static **PR impact** view:
+
+```bash
+repo-orchestrator dashboard --reports reports --pr-reports pr-analyses --out _site
+```
+
+The PR view shows the changed repository and base/head commits, affected consumers, the recorded gate result, introduced breakages, pre-existing findings, resolved findings, undetermined outcomes, collection problems (the run's `problems` and the gate's incomplete reasons, so an incomplete run without evaluated outcomes still says why), and insufficient evidence. Executable attestations are explicitly separate from the deterministic gate. Links and all report-sourced text are escaped. Only PR reports whose semantic digest matches are rendered. The dashboard never runs analyses or changes verdicts.
+
+This is **opt-in**: without `--pr-reports`, the generated M1 files and manifest remain unchanged and no page links to a PR view. With it, every page (overview, reports, report details and the PR pages) carries a **PR impact** link in both navigation bars. Publication on GitHub Pages is a manual workflow input (below); no PR scan, write permission or scheduled job is introduced.
+
+### #22–#23 coverage and publication boundary
+
+The opt-in PR view displays the **actual revisions in each report**, rather than assuming that all analyses use the eight-repository profile. This keeps the six-repository historical baseline distinct. For touched relationships R2 and R12, it labels the ADL → AI Dev Tools `findings.json` contract and ADL → Harness Bench consumed-interface contract. It shows per-check attestation match, result and log-verification state, separately from the static gate.
+
+**Publication is manual, never automatic.** A local build with `--pr-reports` publishes nothing. Public publication goes only through the `pr_report` input of the Pages workflow (next section), which takes an existing, tracked M2 report: the input source is bounded, PR report history is validated and retained, the M1 manifest and permissions are unchanged, and no scan trigger or Pages permission is added.
+
+### GitHub Pages M2 publication (manual, no analysis)
+
+The Pages workflow now restores both published histories, `reports/index.json` (M1) and `pr-impact/index.json` (M2), then regenerates the dashboard with `--pr-reports _pr_reports`. A missing M2 manifest (HTTP 404) means nothing has been published yet; any other restore failure (timeout, server error, invalid entry) aborts the run, so a deployment never replaces retained M2 history with an empty manifest. Each accepted M2 report is republished as `pr-impact/<digest-prefix>.json` and listed in its own manifest. The M1 manifest and status contract are unchanged.
+
+To add a PR report, first commit an existing M2 JSON report to the repository, then run **Actions → Report dashboard → Run workflow** with `pr_report` set to its tracked relative path. The workflow copies that JSON into the M2 inputs; it does not analyze the PR, run consumer tests, or grant repository write access. The generator validates the report digest and only publishes recognized PR-impact semantics. With an empty `pr_report`, Pages rebuilds both histories without adding a new PR report.
+
+This is a deliberate manual publishing boundary. It does not provide automatic capture of PR reports or automatically create real M2 results; the dashboard remains empty until a valid report is supplied. Published history is still dependent on the Pages site and should be archived separately for durable retention.

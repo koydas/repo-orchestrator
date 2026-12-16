@@ -561,12 +561,22 @@ def _masthead(title: str, lede: str) -> str:
 
 
 def _layout(
-    title: str, page: str, body: str, *, root: str, latest: Report | None, version: str | None, masthead: str = ""
+    title: str,
+    page: str,
+    body: str,
+    *,
+    root: str,
+    latest: Report | None,
+    version: str | None,
+    masthead: str = "",
+    pr_enabled: bool = False,
 ) -> str:
     def nav(href: str, label: str, key: str) -> str:
         return f'<a href="{root}{href}"{_CURRENT if page == key else ""}>{label}</a>'
 
     tabs = [("index.html", "Overview", "overview", "overview"), ("reports.html", "Reports", "reports", "reports")]
+    if pr_enabled:
+        tabs.append(("pr-impact.html", "PR impact", "pr-impact", "reports"))
     if latest:
         tabs.append((f"reports/{latest.key}.html", "Latest", "report", "latest"))
     tabbar = "".join(
@@ -581,7 +591,7 @@ def _layout(
 <body>{sk_header("repo-orchestrator")}
 {masthead}<header><div class="bar">
 <a class="brand" href="{root}index.html"><span class="brand-icon">{_ICON["layers"]}</span>Repo Orchestrator</a>
-<nav class="top" aria-label="Pages">{nav("index.html", "Overview", "overview")}{nav("reports.html", "Reports", "reports")}</nav>
+<nav class="top" aria-label="Pages">{nav("index.html", "Overview", "overview")}{nav("reports.html", "Reports", "reports")}{nav("pr-impact.html", "PR impact", "pr-impact") if pr_enabled else ""}</nav>
 <span class="tools"><a href="{LOOP_DASHBOARD_URL}" rel="noopener">Dev loop ⇄</a><a href="{TOOLS_DASHBOARD_URL}" rel="noopener">Tools ⇄</a><a href="{REPO_URL}" rel="noopener">Repository →</a></span>
 </div></header>
 <main>{body}</main>
@@ -1133,7 +1143,7 @@ def _maintenance(latest: Report, reports: Sequence[Report]) -> str:
     )
 
 
-def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
+def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped], *, pr_enabled: bool = False) -> str:
     if not reports:
         return _layout(
             "Overview",
@@ -1143,6 +1153,7 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
             latest=None,
             version=None,
             masthead=_masthead("Overview", "Cross-repository coherence reports."),
+            pr_enabled=pr_enabled,
         )
     r = _latest(reports)
     sem, ctx = r.semantic, _ctx(r)
@@ -1175,13 +1186,14 @@ def render_overview(reports: Sequence[Report], skipped: Sequence[Skipped]) -> st
         latest=r,
         version=sem["tool"]["version"],
         masthead=_masthead("Overview", f"Latest report of {_plural(len(reports), 'report')}."),
+        pr_enabled=pr_enabled,
     )
 
 
-def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str:
+def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped], *, pr_enabled: bool = False) -> str:
     if not reports:
         body = f'<div class="head"><div><h1>Reports</h1><p class="sub">Generated reports, newest first.</p></div></div>{_empty_html(skipped)}'
-        return _layout("Reports", "reports", body, root="", latest=None, version=None)
+        return _layout("Reports", "reports", body, root="", latest=None, version=None, pr_enabled=pr_enabled)
     rows = "".join(
         f'<tr><td data-label="Executed"><a href="reports/{r.key}.html"><strong>{e(_when(r))}</strong></a><div class="note">{e(_scope_label(r.semantic))} · as of {e(_fmt_date(r.semantic["inputs"]["as_of"]))}</div></td>'
         f'<td data-label="Run">{_run_pill(r.semantic["run_status"])}</td>'
@@ -1193,7 +1205,15 @@ def render_reports(reports: Sequence[Report], skipped: Sequence[Skipped]) -> str
     body = f"""<div class="head"><div><h1>Reports</h1><p class="sub">{e(_plural(len(reports), "report"))}, newest first. A run repeated with identical inputs and result is listed once.</p></div></div>
 {_skipped_html(skipped)}<div class="card"><table class="stack"><thead><tr><th>Executed</th><th>Run</th><th class="num">Inconsistent</th><th class="num">Cannot evaluate</th><th>Report</th></tr></thead><tbody>{rows}</tbody></table></div>"""
     latest = _latest(reports)
-    return _layout("Reports", "reports", body, root="", latest=latest, version=latest.semantic["tool"]["version"])
+    return _layout(
+        "Reports",
+        "reports",
+        body,
+        root="",
+        latest=latest,
+        version=latest.semantic["tool"]["version"],
+        pr_enabled=pr_enabled,
+    )
 
 
 _OTHER = (
@@ -1325,7 +1345,7 @@ def _details_html(r: Report, ctx: _Ctx) -> str:
     return f'<h2 id="details" style="margin:24px 0 10px">Technical details</h2>{out}<p class="note">Original file: <a href="{r.key}.json">report.json</a></p>'
 
 
-def render_report(r: Report, latest: Report) -> str:
+def render_report(r: Report, latest: Report, *, pr_enabled: bool = False) -> str:
     sem, ctx = r.semantic, _ctx(r)
     by, sm = sem["summary"]["by_status"], sem["summary"]
     if sem["run_status"] == "partial":
@@ -1365,7 +1385,9 @@ def render_report(r: Report, latest: Report) -> str:
 {_details_html(r, ctx)}
 </div><aside><section class="card"><h2>Outcomes by status</h2>{_breakdown(sem)}</section>
 <section class="card"><h2>Repositories</h2><ul class="plain">{"".join(f"<li>{_repo_html(ctx, x['repo'])}</li>" for x in sem["inputs"]["revisions"])}</ul></section></aside></div>"""
-    return _layout(_when(r), "report", body, root="../", latest=latest, version=sem["tool"]["version"])
+    return _layout(
+        _when(r), "report", body, root="../", latest=latest, version=sem["tool"]["version"], pr_enabled=pr_enabled
+    )
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1398,18 +1420,192 @@ def status_json(reports: Sequence[Report]) -> str:
     return json.dumps({"schema_version": 1, "app": "repo-orchestrator", **data}, indent=2) + "\n"
 
 
-def build_dashboard(reports_dir: Path, out_dir: Path) -> BuildResult:
+def _pr_impact_pages(directory: Path) -> dict[str, str]:
+    """Opt-in, static projection of existing M2 JSON reports; never evaluates a PR."""
+    if not directory.is_dir():
+        raise ConfigError(f"PR reports directory not found: {directory}")
+    cards: list[str] = []
+    pages: dict[str, str] = {}
+    published: dict[str, str] = {}
+    for path in sorted(directory.rglob("*.json")):
+        if path.name == MANIFEST or path.stat().st_size > MAX_REPORT_BYTES:
+            continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            sem = raw["semantic"]
+            pr = sem["inputs"]["pull_request"]
+            gate = sem["gate"]
+            groups = sem["findings"]
+            if (
+                sem.get("kind") != "pr_impact"
+                or digest({k: v for k, v in sem.items() if k != "result_digest"}) != sem["result_digest"]
+            ):
+                continue
+            slug, number = pr["slug"], pr["number"]
+            if (
+                not isinstance(slug, str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug)
+                or type(number) is not int
+            ):
+                continue
+            if gate["result"] not in ("pass", "fail", "incomplete"):
+                continue
+            if any(
+                not isinstance(groups.get(k), list) for k in ("introduced", "pre_existing", "resolved", "undetermined")
+            ):
+                continue
+            key = sem["result_digest"][:32]
+
+            def rows(label: str, items: list[dict[str, Any]]) -> str:
+                if not items:
+                    return f"<p class='note'>No {e(label.lower())} findings.</p>"
+                return (
+                    "<ul class='plain'>"
+                    + "".join(
+                        "<li class='card'><strong>"
+                        + e(x.get("relationship_id"))
+                        + " · "
+                        + e(x.get("policy_id"))
+                        + "</strong><p>"
+                        + e(x.get("reason"))
+                        + "</p><p class='note'>Consumers: "
+                        + e(", ".join(x.get("affected_repos", [])))
+                        + "</p></li>"
+                        for x in items
+                    )
+                    + "</ul>"
+                )
+
+            impact = sem.get("impact", [])
+            consumers = sorted({r for x in impact for r in x.get("affected_repos", []) if isinstance(r, str)})
+            evidence = sem.get("executable_verification")
+            attestations = evidence.get("attestations", []) if isinstance(evidence, dict) else []
+            attest = "Consumer test attestations: " + (
+                "provided (separate from gate)" if attestations else "not provided"
+            )
+            scope = sem["inputs"].get("revisions", [])
+            pinned = sorted({str(x.get("repo")) for x in scope if isinstance(x, dict) and x.get("repo")})
+            scope_html = (
+                "<section class='card'><h2>Analysed repository scope</h2><p>"
+                + e(", ".join(pinned) if pinned else "Revision scope not recorded")
+                + "</p><p class='note'>Scope is taken from this report, not inferred from the current profile. "
+            )
+            "The historical six-repository benchmark is separate from the opt-in expanded profile.</p></section>"
+            contracts = {"R2": "ADL → AI Dev Tools · findings.json", "R12": "ADL → Harness Bench · consumed interfaces"}
+            contract_rows = []
+            for entry in impact:
+                rid = str(entry.get("relationship_id", entry.get("id", "")))
+                if rid in contracts:
+                    contract_rows.append(
+                        "<li><strong>"
+                        + e(contracts[rid])
+                        + "</strong> · "
+                        + e(", ".join(entry.get("affected_repos", [])))
+                        + "</li>"
+                    )
+            contract_html = (
+                ("<section class='card'><h2>Consumer contracts</h2><ul>" + "".join(contract_rows) + "</ul></section>")
+                if contract_rows
+                else ""
+            )
+            evidence_html = ""
+            if isinstance(evidence, dict):
+                checks = evidence.get("relationships", [])
+                att_rows = evidence.get("attestations", [])
+                evidence_html = "<section class='card'><h2>Executable verification (non-gating)</h2>"
+                for check in checks if isinstance(checks, list) else []:
+                    if isinstance(check, dict):
+                        evidence_html += (
+                            "<p>"
+                            + e(check.get("relationship_id"))
+                            + " · "
+                            + e(check.get("check"))
+                            + " · "
+                            + e(check.get("executable", "not_provided"))
+                            + "</p>"
+                        )
+                for att in att_rows if isinstance(att_rows, list) else []:
+                    if isinstance(att, dict):
+                        evidence_html += (
+                            "<p>"
+                            + e(att.get("check", att.get("name")))
+                            + " · "
+                            + e(att.get("match"))
+                            + " · "
+                            + e(att.get("result", "no result"))
+                            + " · log verified: "
+                            + e(att.get("log_verified", False))
+                            + "</p>"
+                        )
+                evidence_html += "<p class='note'>Attestations never change the static gate or exit code.</p></section>"
+            body = (
+                f"<div class='card'><h1>{e(slug)} #{number}</h1>"
+                f"<p>Gate: <strong>{e(gate['result'])}</strong> · {e(sem['run_status'])} run</p>"
+                f"<p>Base {e(pr.get('base_sha'))} → head {e(pr.get('head_sha'))}</p>"
+                f"<p>Consumers affected: {e(', '.join(consumers) or 'none declared')}</p>"
+                f"<p class='note'>{e(attest)}. Static results and executable evidence are distinct.</p></div>"
+            )
+            body += scope_html + contract_html + evidence_html
+            for label, field in (
+                ("Introduced breakages", "introduced"),
+                ("Undetermined", "undetermined"),
+                ("Pre-existing findings", "pre_existing"),
+                ("Resolved", "resolved"),
+            ):
+                body += f"<section><h2>{label} ({len(groups[field])})</h2>{rows(label, groups[field])}</section>"
+            reasons = [r for r in gate.get("incomplete_reasons") or [] if isinstance(r, str)]
+            problems = [x for x in sem.get("problems") or [] if isinstance(x, dict)]
+            collection = "".join(f"<li class='card'><p>{e(r)}</p></li>" for r in reasons) + "".join(
+                f"<li class='card'><strong>{e(x.get('side'))} · {e(x.get('cause'))}</strong><p>{e(x.get('detail'))}</p></li>"
+                for x in problems
+            )
+            body += (
+                f"<section><h2>Collection problems ({len(problems)})</h2>"
+                + (
+                    f"<ul class='plain'>{collection}</ul>"
+                    if collection
+                    else "<p class='note'>No collection problems.</p>"
+                )
+                + "</section>"
+            )
+            unevaluated = sem.get("unevaluated", [])
+            body += f"<section><h2>Insufficient evidence ({len(unevaluated)})</h2>{rows('Insufficient evidence', unevaluated)}</section>"
+            published[key] = json.dumps(raw, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+            pages[f"pr-impact/{key}.html"] = _layout(
+                "PR impact", "pr-impact", body, root="../", latest=None, version=None, pr_enabled=True
+            )
+            cards.append(
+                f"<li><a class='row-link' href='pr-impact/{key}.html'><strong>{e(slug)} #{number}</strong>"
+                f"<span class='note'> · {e(gate['result'])} · {len(consumers)} consumers</span></a></li>"
+            )
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, UnicodeDecodeError):
+            continue
+    body = "<h1>PR impact</h1><p class='note'>Read-only M2 analyses; no PR is executed or fetched by this page.</p>"
+    body += "<ul class='plain'>" + "".join(cards) + "</ul>" if cards else "<p>No PR impact reports provided.</p>"
+    pages["pr-impact.html"] = _layout(
+        "PR impact", "pr-impact", body, root="", latest=None, version=None, pr_enabled=True
+    )
+    for key, content in published.items():
+        pages[f"pr-impact/{key}.json"] = content
+    pages["pr-impact/index.json"] = (
+        json.dumps({"schema_version": 1, "reports": [f"{k}.json" for k in sorted(published)]}, indent=2) + "\n"
+    )
+    return pages
+
+
+def build_dashboard(reports_dir: Path, out_dir: Path, pr_reports_dir: Path | None = None) -> BuildResult:
     """Write the three views, one JSON copy per report (the history carrier) and status.json into *out_dir*.
 
     Existing files are overwritten and none is deleted: build into a fresh directory.
     """
     reports, skipped = load_reports(reports_dir)
+    pr = pr_reports_dir is not None
     pages: dict[str, str] = {
-        "index.html": render_overview(reports, skipped),
-        "reports.html": render_reports(reports, skipped),
+        "index.html": render_overview(reports, skipped, pr_enabled=pr),
+        "reports.html": render_reports(reports, skipped, pr_enabled=pr),
     }
     for r in reports:
-        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports))
+        pages[f"reports/{r.key}.html"] = render_report(r, _latest(reports), pr_enabled=pr)
         pages[f"reports/{r.key}.json"] = (
             json.dumps({"semantic": r.semantic, "execution": r.execution}, indent=2, sort_keys=True, ensure_ascii=False)
             + "\n"
@@ -1418,6 +1614,8 @@ def build_dashboard(reports_dir: Path, out_dir: Path) -> BuildResult:
         json.dumps({"schema_version": 1, "reports": [f"{r.key}.json" for r in reports]}, indent=2) + "\n"
     )
     pages["status.json"] = status_json(reports)
+    if pr_reports_dir is not None:
+        pages.update(_pr_impact_pages(pr_reports_dir))
     for name, content in pages.items():
         target = out_dir / name
         target.parent.mkdir(parents=True, exist_ok=True)
