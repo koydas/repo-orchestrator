@@ -160,6 +160,8 @@ For each confirmed finding (or group sharing a relationship):
 4. **Prevention**: a deterministic policy here and/or a recommended check in the owning repository.
 5. Output: text in the report. Nothing is created on GitHub.
 
+A hand-written sample plan for D2 (proposed design, not implemented) shows these steps on the baseline fixture, including when to stop on an open counting rule: [M4 design: D2 remediation plan](m4/d2-remediation-plan.md).
+
 ## W6 Opportunity assessment (M5)
 
 Follows the lifecycle of [ADR-0009](adr/0009-optimization-opportunities-as-first-class-output.md): discover candidates from findings history, declared shared contracts and guardrails recorded in source repositories → attach pinned benefit evidence (discard if none) → assess benefit, cost, risk and new coupling → check ADR compatibility in the same three tiers as W5 → propose → human accepts, declines (reason kept, not re-proposed) or defers. Read-only; an accepted opportunity becomes a plan like W5.
