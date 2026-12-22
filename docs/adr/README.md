@@ -1,6 +1,6 @@
 # ADR Index
 
-Architecture Decision Records for `repo-orchestrator`. All records are **Proposed**: none has been approved. A record becomes Accepted only by an explicit decision of the repository owner, recorded in the file.
+Architecture Decision Records for `repo-orchestrator`. All records are **Proposed** except ADR-0021, which is **Accepted**. A record becomes Accepted only by an explicit decision of the repository owner, recorded in the file.
 
 Format: `NNNN-kebab-title.md`, sections Context / Decision / Rationale / Alternatives considered / Consequences / Open questions. Numbers are sequential and never reused; an accepted record is superseded, not edited.
 
@@ -28,7 +28,7 @@ Format: `NNNN-kebab-title.md`, sections Context / Decision / Rationale / Alterna
 | [ADR-0018](./0018-dashboard-shell-from-the-shared-site-kit.md) | The dashboard shell is a vendored copy of the shared site kit | Proposed |
 | [ADR-0019](./0019-contract-compatibility-and-attested-executable-evidence.md) | Versioned compatibility contracts (P9, P10) and consumer-attested executable evidence at the PR boundary | Proposed |
 | [ADR-0020](./0020-current-governance.md) | Current adoption and counting decisions | Proposed |
-| [ADR-0021](./0021-maturity-review-drafting.md) | Draft maturity reviews for a declared portfolio, approved by a human | Proposed |
+| [ADR-0021](./0021-maturity-review-drafting.md) | Draft maturity reviews for a declared portfolio, approved by a human | Accepted |
 
 ## Dependencies between records
 

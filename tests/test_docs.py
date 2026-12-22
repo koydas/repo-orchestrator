@@ -63,13 +63,18 @@ def test_mermaid_blocks_are_closed_and_start_with_a_diagram_type(path):
         assert block.lstrip().startswith(kinds), block[:40]
 
 
-def test_every_adr_is_indexed_and_still_proposed():
+# ADRs the owner explicitly accepted. Every other record stays Proposed.
+ACCEPTED_ADRS = {"0021"}
+
+
+def test_every_adr_is_indexed_and_has_the_status_the_owner_gave_it():
     adrs = sorted((DOCS / "adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
     index = read(DOCS / "adr" / "README.md")
     assert len(adrs) >= 11
     for adr in adrs:
         assert f"({'./' + adr.name})" in index or adr.name in index, f"{adr.name} missing from the ADR index"
-        assert "- **Status:** Proposed" in read(adr), f"{adr.name}: ADR statuses change only by the owner"
+        status = "Accepted" if adr.name[:4] in ACCEPTED_ADRS else "Proposed"
+        assert f"- **Status:** {status}" in read(adr), f"{adr.name}: ADR statuses change only by the owner"
         assert adr.name[:4] in {m for m in re.findall(r"ADR-(\d{4})", index)}
     assert f"A{len(adrs)}[" in index  # the dependency diagram has a node for the last record
 
@@ -90,7 +95,7 @@ def test_the_readme_counts_the_adrs_correctly():
         20: "Twenty",
         21: "Twenty-one",
     }
-    assert f"| {words[n]} Proposed decisions |" in read(ROOT / "README.md")
+    assert f"| {words[n]} decisions, one accepted |" in read(ROOT / "README.md")
 
 
 # ---- scope statements --------------------------------------------------------------------------------------------
@@ -128,11 +133,11 @@ def test_claude_md_authorizes_m1_to_m3_and_keeps_the_later_milestones_closed():
 def test_readme_milestone_table_marks_only_m1_to_m3_as_implemented():
     rows = {
         m.group(1): m.group(2)
-        for m in re.finditer(r"^\| (M[0-5]|S0)[^|]*\|[^|]*\|([^|]*)\|$", read(ROOT / "README.md"), re.M)
+        for m in re.finditer(r"^\| (M[0-6]|S0)[^|]*\|[^|]*\|([^|]*)\|$", read(ROOT / "README.md"), re.M)
     }
     for done in ("M1", "M2", "M3"):
         assert "Implemented" in rows[done], done
-    for later in ("M4", "M5"):
+    for later in ("M4", "M5", "M6"):
         assert rows[later].strip() == "Not started", later
 
 
