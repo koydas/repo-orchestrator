@@ -212,6 +212,7 @@ def test_the_client_requests_exactly_the_documented_read_endpoints():
         "/repos/{slug}/git/trees/{sha}?recursive=1",
         "/repos/{slug}/git/blobs/{entry.blob_sha}",
         "/repos/{slug}/pulls/{number}",  # M2; its /files sub-resource is built from it
+        "/repos/{slug}/actions/workflows/{workflow}/runs?head_sha={sha}&per_page=20",  # M6 (ADR-0021 §5)
     }
     assert 'method="GET"' in text and text.count("urllib.request.Request(") == 1
 

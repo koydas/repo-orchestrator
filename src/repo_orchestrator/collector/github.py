@@ -3,6 +3,8 @@
 Endpoints used (all read-only; ``contents: read`` on public repositories is enough, a token only raises the rate limit):
 ``GET /repos/{slug}``, ``GET /repos/{slug}/commits/{ref}`` (SHA media type),
 ``GET /repos/{slug}/git/trees/{sha}?recursive=1`` and ``GET /repos/{slug}/git/blobs/{blob_sha}``.
+M6 adds ``GET /repos/{slug}/actions/workflows/{workflow}/runs?head_sha={sha}`` (review drafting only, no scope on a
+public repository).
 M2 adds two more, for a pull request: ``GET /repos/{slug}/pulls/{n}`` and ``GET /repos/{slug}/pulls/{n}/files`` (paginated);
 on a public repository they need no scope, a token only raises the rate limit (fine-grained: ``pull_requests: read``).
 """
@@ -21,7 +23,7 @@ from urllib.parse import urlparse
 
 from ..models import Cause
 from .pr import MAX_FILES, PullRequest, parse_pull_request
-from .source import SHA_RE, SourceError, Tree, TreeEntry, git_blob_sha
+from .source import SHA_RE, WORKFLOW_RE, SourceError, Tree, TreeEntry, WorkflowRun, git_blob_sha
 
 API = "https://api.github.com"
 
@@ -179,6 +181,32 @@ class GitHubSource:
                 break
             page += 1
         return parse_pull_request(slug, number, meta, files)
+
+    # -- CI runs (M6) -------------------------------------------------------------------------------------
+    def workflow_runs(self, slug: str, workflow: str, sha: str) -> tuple[WorkflowRun, ...]:
+        """The most recent runs (one page) of one workflow at one commit."""
+        if not (WORKFLOW_RE.match(workflow) and SHA_RE.match(sha)):
+            raise SourceError(Cause.FETCH_FAILED, f"unsafe workflow reference {workflow!r} at {sha!r}")
+        path = f"/repos/{slug}/actions/workflows/{workflow}/runs?head_sha={sha}&per_page=20"
+        data = self._json(self._get(path, not_found=Cause.NOT_FOUND), path)
+        if not isinstance(data, dict) or not isinstance(data.get("workflow_runs"), list):
+            raise SourceError(Cause.FETCH_FAILED, f"unexpected workflow runs payload for {slug}@{sha}")
+        runs = []
+        for item in data["workflow_runs"]:
+            if not isinstance(item, dict):
+                raise SourceError(Cause.FETCH_FAILED, f"unexpected workflow run for {slug}@{sha}")
+            repo = item.get("head_repository")
+            runs.append(
+                WorkflowRun(
+                    str(item.get("head_sha") or ""),
+                    str(repo.get("full_name") or "") if isinstance(repo, dict) else "",
+                    str(item.get("status") or ""),
+                    str(item.get("conclusion") or ""),
+                    str(item.get("created_at") or ""),
+                    str(item.get("html_url") or ""),
+                )
+            )
+        return tuple(runs)
 
     # -- SnapshotSource --------------------------------------------------------------------------------
     def resolve(self, slug: str, ref: str | None) -> str:

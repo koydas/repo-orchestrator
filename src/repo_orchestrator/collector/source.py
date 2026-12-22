@@ -34,6 +34,21 @@ class Tree:
     truncated: bool = False
 
 
+WORKFLOW_RE = re.compile(r"^[\w][\w.-]*\.ya?ml$")
+
+
+@dataclass(frozen=True)
+class WorkflowRun:
+    """One GitHub Actions run, as observed. Nothing about what it exercised."""
+
+    head_sha: str
+    head_repository: str
+    status: str
+    conclusion: str
+    created_at: str
+    html_url: str
+
+
 class SnapshotSource(Protocol):
     def resolve(self, slug: str, ref: str | None) -> str:
         """Resolve a branch, tag or SHA (``None`` = default branch) to an immutable commit SHA."""

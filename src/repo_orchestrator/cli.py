@@ -1,4 +1,4 @@
-"""Command line: ``repo-orchestrator scan`` (W1), ``analyze-pr`` (W2), ``validate`` and ``dashboard``.
+"""Command line: ``repo-orchestrator scan`` (W1), ``analyze-pr`` (W2), ``validate``, ``dashboard`` and ``draft-reviews`` (M6).
 
 Exit codes, shared by both analyses: 0 complete, nothing to report (``scan``: no finding; ``analyze-pr``: no *introduced*
 finding, pre-existing ones never fail) · 1 complete, findings (``analyze-pr``: introduced findings) · 2 evaluation
@@ -106,6 +106,21 @@ def _parser() -> argparse.ArgumentParser:
     d.add_argument("--out", type=Path, default=Path("_site"), help="output directory (build into a fresh one)")
     d.add_argument("--pr-reports", type=Path, default=None, help="optional directory of M2 PR impact JSON reports")
     d.add_argument("--quiet", action="store_true")
+    dr = sub.add_parser(
+        "draft-reviews",
+        help="M6: draft architecture reviews from an engineering-maturity review queue, for a human to approve "
+        "(opt-in; needs ANTHROPIC_API_KEY or --replay)",
+    )
+    dr.add_argument("--queue", type=Path, required=True, metavar="FILE", help="review-queue.json")
+    dr.add_argument("--declarations", type=Path, default=Path("declarations/maturity"), help="holds profile.yaml")
+    dr.add_argument("--out", type=Path, required=True, help="directory for drafts.json and drafts-report.json")
+    dr.add_argument("--cache-dir", type=Path, default=STATE_DIR / "cache")
+    dr.add_argument("--offline", action="store_true", help="read repositories and CI runs only from the cache")
+    dr.add_argument("--state-db", type=Path, default=STATE_DIR / "maturity.sqlite", help="drafting ledger and answers")
+    dr.add_argument("--replay", type=Path, default=None, metavar="FILE", help="answer from this recording (no key)")
+    dr.add_argument("--record", type=Path, default=None, metavar="FILE", help="write the model responses used")
+    dr.add_argument("--max-requests", type=int, default=400, help="GitHub API request budget for the run")
+    dr.add_argument("--quiet", action="store_true")
     iv = sub.add_parser(
         "investigations", help="M3: list, show, resume, decide on and approve stored investigation runs"
     )
@@ -378,6 +393,61 @@ def _investigation_summary(inv: Any, execution: Any, code: int, ephemeral: bool)
     return "\n".join(lines)
 
 
+def _draft_reviews(args: argparse.Namespace) -> int:
+    from .investigation import drafting
+    from .investigation.budgets import DRAFT_BUDGET
+    from .investigation.provider import AnthropicProvider, Provider, ProviderError, Recording, ReplayProvider
+    from .investigation.store import InvestigationStore
+
+    if args.replay and args.record:
+        raise ConfigError("--replay and --record are mutually exclusive")
+    drafts, report_path = args.out / "drafts.json", args.out / "drafts-report.json"
+    if drafts.exists() or report_path.exists():  # a human may have approved items in there: never overwritten
+        raise ConfigError(f"{args.out} already holds drafts; choose a new --out directory")
+    if args.state_db.resolve() == (STATE_DIR / "state.sqlite").resolve():
+        raise ConfigError("drafting keeps its own state file; do not point --state-db at the scan store")
+    profile = drafting.load_profile(args.declarations)
+    queue = drafting.read_queue(args.queue.read_bytes())
+    recording: Recording | None = None
+    provider: Provider
+    try:
+        if args.replay:
+            recording = Recording.loads(args.replay.read_text(encoding="utf-8"))
+            provider = ReplayProvider(recording)
+        else:
+            provider = AnthropicProvider.from_env()
+    except ProviderError as exc:
+        raise ConfigError(f"investigation provider: {exc}") from None
+    github = None
+    if not args.offline:
+        github = GitHubSource(
+            os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"), max_requests=args.max_requests
+        )
+    store = InvestigationStore(args.state_db, DRAFT_BUDGET)
+    result = drafting.draft_reviews(profile, queue, CachingSource(github, args.cache_dir), store, provider, recording)
+    args.out.mkdir(parents=True, exist_ok=True)
+    for path, body in ((drafts, result.ledger), (report_path, result.report)):
+        path.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if args.record:
+        args.record.parent.mkdir(parents=True, exist_ok=True)
+        args.record.write_text(store.export_recording(result.used_keys).dumps(), encoding="utf-8")
+    counts = result.report["counts"]
+    code = INCOMPLETE if result.incomplete else FINDINGS if counts["candidate_defects"] else OK
+    if not args.quiet:
+        print(
+            f"drafting run {result.report['run_id']}: {counts['drafted']} draft(s), {counts['no_draft']} without draft, "
+            f"{counts['candidate_defects']} candidate defect(s), {counts['rejected']} queue entries rejected · "
+            f"quotes {counts['quotes_verified']} verified / {counts['quotes_unverified']} unverified · "
+            f"estimated cost ${result.report['cost_usd_estimate']:.4f}"
+        )
+        for row in result.report["reviews"]:
+            level = f" level {row['level']}" if row.get("level") else ""
+            why = f" [{row['cause']}]" if row.get("cause") else ""
+            print(f"  {row['status']}{level} {row['key']}{why}")
+        print(f"drafts: {drafts} (reviewer is empty: nothing counts until a human fills it)")
+    return code
+
+
 def _investigations(args: argparse.Namespace) -> int:
     from .investigation import decisions
     from .investigation import report as inv_report
@@ -566,6 +636,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return OK
         if args.command == "investigations":
             return _investigations(args)
+        if args.command == "draft-reviews":
+            return _draft_reviews(args)
         if args.command == "analyze-pr":
             return _analyze_pr(args)
         if args.command == "dashboard":
