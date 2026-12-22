@@ -137,8 +137,10 @@ def test_readme_milestone_table_marks_only_m1_to_m3_as_implemented():
     }
     for done in ("M1", "M2", "M3"):
         assert "Implemented" in rows[done], done
-    for later in ("M4", "M5", "M6"):
+    for later in ("M4", "M5"):
         assert rows[later].strip() == "Not started", later
+    # M6: the first increment only, and no claim of a live run (ADR-0021 §8).
+    assert "First increment implemented" in rows["M6"] and "no live model call was made" in rows["M6"]
 
 
 def test_docs_never_present_later_milestones_as_working():

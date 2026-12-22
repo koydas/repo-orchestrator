@@ -41,6 +41,19 @@ class Budget:
 
 BUDGET = Budget()
 
+# M6 review drafting (ADR-0021 §4): its own limits. An architecture review reads more than one claim does. Estimates:
+# no live call has sized them.
+DRAFT_BUDGET = Budget(
+    max_investigations=12,  # repositories drafted per run
+    max_tool_calls=8,
+    max_llm_calls=8,
+    max_input_tokens=60_000,
+    max_output_tokens=6_000,
+    max_tokens_per_call=3_000,
+    max_run_tokens=600_000,
+    max_run_cost_micro_usd=2_000_000,  # 2.00 USD
+)
+
 
 def cost_micro_usd(model: str, input_tokens: int, output_tokens: int) -> int:
     """Estimated cost in millionths of a dollar (integer arithmetic: tokens x USD per million tokens). Unknown model: 0."""
