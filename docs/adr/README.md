@@ -28,6 +28,7 @@ Format: `NNNN-kebab-title.md`, sections Context / Decision / Rationale / Alterna
 | [ADR-0018](./0018-dashboard-shell-from-the-shared-site-kit.md) | The dashboard shell is a vendored copy of the shared site kit | Proposed |
 | [ADR-0019](./0019-contract-compatibility-and-attested-executable-evidence.md) | Versioned compatibility contracts (P9, P10) and consumer-attested executable evidence at the PR boundary | Proposed |
 | [ADR-0020](./0020-current-governance.md) | Current adoption and counting decisions | Proposed |
+| [ADR-0021](./0021-maturity-review-drafting.md) | Draft maturity reviews for a declared portfolio, approved by a human | Proposed |
 
 ## Dependencies between records
 
@@ -75,4 +76,9 @@ flowchart LR
     A2 --> A19
     A7 --> A19
     A12 --> A20["0020 Current governance"]
+    A1 --> A21["0021 Maturity review drafting"]
+    A7 --> A21
+    A14 --> A21
+    A15 --> A21
+    A16 --> A21
 ```
