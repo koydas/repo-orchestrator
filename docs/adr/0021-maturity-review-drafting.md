@@ -1,7 +1,7 @@
 # ADR-0021: Draft maturity reviews for a declared portfolio, approved by a human
 
 - **Date:** 2026-12-22
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-22; milestone M6, not implemented)
 
 ## Context
 
@@ -25,7 +25,7 @@ This system already has the needed shape: a bounded Investigator proposes, code 
 7. **Improvements are drafts.** Each item may carry the next step toward the next level, and suspected defects may be written as candidates for the evaluator's findings ledger. Issue or PR text follows [ADR-0014](0014-finding-actions-as-human-submitted-drafts.md): a human submits it. No GitHub write and no write permission ([ADR-0007](0007-read-only-operation-and-human-gated-remediation.md)).
 8. **One criterion first.** The first increment drafts only the architecture review, across every declared repository. It is extended only if the owner judges the drafts worth approving, from reported counts: drafts produced, quotes verified, approved unchanged, approved after correction, rejected, and cost per approved review.
 
-This ADR authorizes no implementation. `CLAUDE.md` changes when the owner accepts it and names a milestone.
+The owner accepted this ADR on 2026-12-22 and named the milestone **M6**. `CLAUDE.md` states what M6 authorizes: the first increment of §8.
 
 ## Rationale
 
@@ -52,6 +52,5 @@ This ADR authorizes no implementation. `CLAUDE.md` changes when the owner accept
 
 ## Open questions
 
-- Which milestone name carries this capability, next to M4 and M5?
 - Are the current per-investigation token limits enough for an architecture review?
 - Can a consumer attestation ([ADR-0019](0019-contract-compatibility-and-attested-executable-evidence.md)) count toward level 3, given that the ledger accepts only repository URLs?
