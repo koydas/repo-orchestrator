@@ -214,9 +214,21 @@ def test_a_workflow_the_repository_does_not_have_caps_at_2_and_is_not_a_failed_r
     def absent(url: str, headers: Any, timeout: float) -> Response:
         return Response(404, {}, b"")
 
+    world.runs(None)  # no record left from an earlier read
     source = CachingSource(GitHubSource(transport=absent), world.cache)
     repo = drafting.load_profile(world.profile_dir).repositories[SLUG]
-    assert drafting.check_ci(source, repo, SHA).status == "not_succeeded"
+    online = drafting.check_ci(source, repo, SHA)
+    assert online.status == "not_succeeded"
+    # the observed absence is recorded: an offline run reaches the same result
+    assert drafting.check_ci(CachingSource(None, world.cache), repo, SHA) == online
+
+
+def test_every_advertised_tool_call_leaves_room_for_the_answer_and_one_repair(world):
+    tool = json.dumps({"tool": "list", "args": {"repo": "widget", "prefix": ""}})
+    provider = Scripted([tool] * DRAFT_BUDGET.max_tool_calls + ["not json", answer(2)])
+    result = world.draft(provider)
+    assert only(result)["status"] == "drafted"
+    assert len(provider.requests) == DRAFT_BUDGET.max_tool_calls + 2
 
 
 def test_implementation_without_a_quoted_requirement_gives_no_draft(world):
@@ -260,7 +272,7 @@ def test_level_0_is_a_candidate_defect_never_a_draft(world):
         (
             [json.dumps({"tool": "list", "args": {"repo": "widget", "prefix": ""}})],
             "budget",
-            DRAFT_BUDGET.max_llm_calls,
+            DRAFT_BUDGET.max_tool_calls + 1,  # the tool limit binds first: the ninth request is refused
         ),
     ],
     ids=["undetermined", "malformed", "smuggled-field", "provider", "budget"],

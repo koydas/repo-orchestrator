@@ -54,7 +54,16 @@ Per repository: `slug`, a short `id`, `documents` and `implementation` path glob
 
 ## Budgets
 
-Code constants (`DRAFT_BUDGET`): per repository 8 model calls, 8 tool calls, 60,000 input and 6,000 output tokens; per run 600,000 tokens and 2.00 USD (list-price estimate). Spend is counted per run identity (profile, queue revisions, model, prompt, budget) in the state file, so repeating a command reuses stored answers and does not reset the limits.
+Code constants (`DRAFT_BUDGET`): per repository 10 model calls, 8 tool calls, 60,000 input and 6,000 output tokens; per run 600,000 tokens and 2.00 USD (list-price estimate). Spend is counted per run identity (profile, queue revisions, model, prompt, budget) in the state file, so repeating a command reuses stored answers and does not reset the limits.
+
+## Corrected defects
+
+| Symptom and reproduction | Cause | Expected behaviour | Verification (`tests/test_drafting.py`) |
+|---|---|---|---|
+| Draft online a repository without a declared workflow, then repeat with `--offline`: CI was `unavailable` and the exit code 2 | the 404 was raised before anything was cached | the absence is recorded, and both runs report `not_succeeded` | `test_a_workflow_the_repository_does_not_have_caps_at_2_and_is_not_a_failed_read` |
+| A model that used the 8 advertised tool calls got no draft (`budget exhausted (llm_calls)`) | 8 model calls left none for the answer | 10 model calls: 8 tool calls, the answer and one format repair | `test_every_advertised_tool_call_leaves_room_for_the_answer_and_one_repair` |
+
+A provider retry or the token limits can still end a conversation earlier.
 
 ## Not done
 
