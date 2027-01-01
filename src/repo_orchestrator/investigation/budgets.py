@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 MODEL = "claude-sonnet-5-5"
 EFFORT = "medium"  # output_config.effort; fixed in code. No sampling parameters are sent (5.x models reject them).
-PROMPT_VERSION = "c5-1"
+PROMPT_VERSION = "c5-2"
 API_VERSION = "2023-06-01"
 
 # USD per million tokens (input, output). Source: the Claude API model table cached 2026-10-06 (Sonnet 5.5: $2 / $10).
@@ -18,7 +18,7 @@ PRICE_TABLE_DATE = "2026-10-06"
 @dataclass(frozen=True)
 class Budget:
     max_investigations: int = 12  # candidates investigated per run; the rest are insufficient_evidence (cause budget)
-    max_tool_calls: int = 8  # per investigation
+    max_tool_calls: int = 4  # per investigation, advertised in the prompt: max_llm_calls - answer - malformed retry
     max_llm_calls: int = 6  # per investigation, tool turns and retries included
     max_malformed_retries: int = 1
     max_transient_retries: int = 1  # timeout, rate limit, server error, network
