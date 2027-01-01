@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status: M1, M2 and M3 are implemented** (C1 Collector with its pull-request boundary, C2 Relationship graph, C3 Policy engine with P1–P6, C4 Impact analyzer, **C5 Investigator with P7**, the M1–M3 subset of C7, the run store); see [M1](m1/README.md), [M2](m2/README.md) and [M3](m3/README.md) for the data flows as built. **C6 and everything labelled M4–M5 are proposed design.** Components marked *M1*, *M2* or *M3* below describe what exists; the rest is intent.
+> **Status: M1, M2 and M3 are implemented** (C1 Collector with its pull-request boundary, C2 Relationship graph, C3 Policy engine with P1–P6, C4 Impact analyzer, **C5 Investigator with P7**, the M1–M3 subset of C7, the run store); see [M1](m1/README.md), [M2](m2/README.md) and [M3](m3/README.md) for the data flows as built. **The first increment of M6 ([review drafting](m6/README.md)) is implemented.** **C6 and everything labelled M4–M5 are proposed design.** Components marked *M1*, *M2* or *M3* below describe what exists; the rest is intent.
 
 Conceptual architecture of `repo-orchestrator`. The components below are **logical responsibilities inside one Python package and one process**, not services. Decisions: [ADR index](adr/README.md).
 
@@ -23,7 +23,7 @@ flowchart LR
         grf["C2 Relationship graph"]
         eng["C3 Policy engine"]
         imp["C4 Impact analyzer"]
-        inv["C5 Investigator (M3)<br/>(only LLM user)"]
+        inv["C5 Investigator (M3; M6 review drafting)<br/>(only LLM user)"]
         plan["C6 Remediation planner"]
         gate["C7 Review gate"]
         store[("Run store<br/>SQLite + snapshot cache")]
@@ -70,6 +70,7 @@ No arrow points back into GitHub: the MVP has no write path ([ADR-0007](adr/0007
 - **Deterministic.**
 - **M1:** `collector/`. Resolves each repository (default-branch HEAD or an explicit SHA, verified to exist and to be public), takes one recursive tree listing, fetches only the declared artifacts as git blobs verified against their ids, into a `(repository, SHA, path)` cache that is also the offline fixture format. Bounded attempts, request budget and sizes. A failure becomes a `Missing` record, then `cannot_evaluate`: never a pass.
 - **M2:** `collector/pr.py` and the PR methods of `github.py` and `cache.py`. Two more GET calls (`pulls/{n}`, `pulls/{n}/files`), a validated `PullRequest` (head SHA, base SHA, changed files, GitHub's own count), a versioned offline record named by its head SHA. The PR repository is read at base and head; every other repository at one SHA resolved once. A truncated list, a list the trees contradict, an unavailable base or head are incomplete, never a pass ([ADR-0013](adr/0013-m2-pr-impact-contracts.md)).
+- **M6:** one more GET, `actions/workflows/{workflow}/runs?head_sha={sha}`, used only by `draft-reviews` to cap a drafted level; the answer is recorded in the cache for offline replay.
 
 ### C2 Relationship graph
 
@@ -101,6 +102,7 @@ No arrow points back into GitHub: the MVP has no write path ([ADR-0007](adr/0007
 - **Boundary:** the **only** component that calls an LLM. No network beyond the LLM call, no shell, no write tool. Budgets are code constants ([ADR-0004](adr/0004-deterministic-checks-before-agentic-reasoning.md)). Its output is a proposal; C3 decides.
 - **Agentic, bounded.**
 - **M3 (implemented):** `src/repo_orchestrator/investigation/` ([docs](m3/README.md)). The tool loop is a JSON text protocol over three read-only tools (`read`, `search`, `list`) served by a `PinnedReader` that checks every file against the pinned blob id; the model call is `provider.py`, the only module with network and key access; the answer is a closed-schema proposal that `verify.py` checks (located exact quotes, entailment, decision rule). Budgets are constants in `budgets.py`, authoritative in a ledger in the store. Candidates come from P7 and from intent reviews declared in `declarations/investigation.yaml`. Only `scan --investigate` runs it.
+- **M6 (implemented, first increment):** `draft-reviews` reuses C5's model loop (`Investigator.converse`), tools, pinned reader, quote check and ledger, with its own prompt, budgets and state file (`drafting.py`, `draft_prompt.py`). It reads an `engineering-maturity` review queue and writes draft ledger records; it runs outside the W3 LangGraph workflow ([docs](m6/README.md)).
 
 ### C6 Remediation planner
 

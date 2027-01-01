@@ -8,6 +8,10 @@ transient, malformed output once, a budget refusal ends the candidate; every end
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
 from .budgets import BUDGET, MODEL, Budget
 from .domain import Candidate, ICause, Observation, Result
 from .prompt import SYSTEM_PROMPT, Malformed, ToolCall, opening_message, parse_reply, scan_instruction_like
@@ -26,6 +30,22 @@ _PROVIDER_CAUSES = {
     "replay_miss": ICause.REPLAY_MISS,
     "no_credentials": ICause.NO_CREDENTIALS,
 }
+
+
+@dataclass
+class Exchange:
+    """What one bounded conversation produced: an ``answer`` accepted by the caller's parser, or a ``cause``."""
+
+    answer: Any = None
+    cause: str | None = None
+    reason: str = ""
+    observations: list[Observation] = field(default_factory=list)
+    keys: list[str] = field(default_factory=list)
+    digests: list[str] = field(default_factory=list)
+
+    def failed(self, cause: str, reason: str) -> Exchange:
+        self.cause, self.reason = cause, reason
+        return self
 
 
 class Investigator:
@@ -66,18 +86,34 @@ class Investigator:
         observations: list[Observation] = []
         for e in c.evidence:
             observations.extend(scan_instruction_like(e.quote, e.repo, e.path, e.line_start))
-        messages: list[tuple[str, str]] = [("user", opening_message(c, shas))]
-        keys: list[str] = []
-        digests: list[str] = []
+        exchange = self.converse(c.key, SYSTEM_PROMPT, opening_message(c, shas), parse_reply, observations)
+        if exchange.cause is not None:
+            return failure_result(
+                c, exchange.cause, exchange.reason, exchange.observations, exchange.keys, exchange.digests
+            )
+        reply = exchange.answer
+        checks = check_quotes(reply.quotes, self._reader)
+        return decide(c, reply, checks, _dedupe(exchange.observations), exchange.keys, exchange.digests)
+
+    def converse(
+        self,
+        key: str,
+        system: str,
+        opening: str,
+        parse: Callable[[str], Any],
+        observations: list[Observation],
+    ) -> Exchange:
+        """The one place a model is called: tool turns, retries and budget accounting for one subject. ``parse`` returns a
+        :class:`ToolCall` or the caller's final answer and raises :class:`Malformed` otherwise."""
+        messages: list[tuple[str, str]] = [("user", opening)]
+        out = Exchange(observations=observations)
         tool_seq = malformed = transient = 0
         while True:
-            request = LLMRequest(MODEL, SYSTEM_PROMPT, tuple(messages), self._budget.max_tokens_per_call)
+            request = LLMRequest(MODEL, system, tuple(messages), self._budget.max_tokens_per_call)
             cached = self._lookup(request.key)
-            reserved, attempt = self._store.reserve_call(self._run_id, c.key, request, cached is not None)
+            reserved, attempt = self._store.reserve_call(self._run_id, key, request, cached is not None)
             if reserved.startswith("denied"):
-                return failure_result(
-                    c, ICause.BUDGET, f"budget exhausted ({reserved.split(':', 1)[1]})", observations, keys, digests
-                )
+                return out.failed(ICause.BUDGET, f"budget exhausted ({reserved.split(':', 1)[1]})")
             if cached is not None:
                 response, replayed = cached, True
                 if self._recording is not None:  # keep the replayed answer so the run can be resumed from the store
@@ -86,44 +122,35 @@ class Investigator:
                 try:
                     response, replayed = self._provider.complete(request), False
                 except ProviderError as exc:
-                    self._store.release_call(self._run_id, c.key, request.key, attempt)
+                    self._store.release_call(self._run_id, key, request.key, attempt)
                     if exc.transient and transient < self._budget.max_transient_retries:
                         transient += 1
                         continue
-                    return failure_result(
-                        c,
-                        _PROVIDER_CAUSES.get(exc.kind, ICause.PROVIDER_ERROR),
-                        f"provider error: {exc.kind}",
-                        observations,
-                        keys,
-                        digests,
+                    return out.failed(
+                        _PROVIDER_CAUSES.get(exc.kind, ICause.PROVIDER_ERROR), f"provider error: {exc.kind}"
                     )
                 self._store.put_response(request, response)
-            self._store.settle_call(self._run_id, c.key, request.key, attempt, response, replayed)
-            keys.append(request.key)
-            digests.append(response_digest(request.key, response))
+            self._store.settle_call(self._run_id, key, request.key, attempt, response, replayed)
+            out.keys.append(request.key)
+            out.digests.append(response_digest(request.key, response))
             try:
-                reply = parse_reply(response.text)
+                reply = parse(response.text)
             except Malformed as exc:
                 if malformed < self._budget.max_malformed_retries:
                     malformed += 1
                     messages += [("assistant", response.text[:2000]), ("user", _REPAIR.format(why=str(exc)[:200]))]
                     continue
-                return failure_result(
-                    c, ICause.MALFORMED, f"malformed output after one retry: {exc}", observations, keys, digests
-                )
+                return out.failed(ICause.MALFORMED, f"malformed output after one retry: {exc}")
             if isinstance(reply, ToolCall):
-                if self._store.reserve_tool(self._run_id, c.key, tool_seq) == "denied":
-                    return failure_result(
-                        c, ICause.BUDGET, "budget exhausted (tool_calls)", observations, keys, digests
-                    )
+                if self._store.reserve_tool(self._run_id, key, tool_seq) == "denied":
+                    return out.failed(ICause.BUDGET, "budget exhausted (tool_calls)")
                 tool_seq += 1
                 shown = run_tool(self._reader, reply)
                 observations.extend(shown.observations)
                 messages += [("assistant", response.text), ("user", shown.text)]
                 continue
-            checks = check_quotes(reply.quotes, self._reader)
-            return decide(c, reply, checks, _dedupe(observations), keys, digests)
+            out.answer = reply
+            return out
 
 
 def _dedupe(obs: list[Observation]) -> list[Observation]:

@@ -2,7 +2,7 @@
 
 **Cross-repository coherence for independent GitHub repositories: model how they relate, detect where one repository's claims about another have become false, and explain the impact with evidence a human can check.**
 
-> **Status: M1, M2 and M3 implemented, M4–M5 design only, M6 authorized and not started.** [M1](docs/m1/README.md) is a working, read-only, deterministic scan of six public repositories: declared relationships, six policies (P1–P6), pinned evidence, Markdown and JSON reports, a local SQLite run store, no LLM. [M2](docs/m2/README.md) adds the impact analysis of one pull request: which other repositories it can break, falsify or outdate, and whether it introduces, leaves untouched or resolves each finding (read-only, deterministic, no GitHub write). [M3](docs/m3/README.md) adds an opt-in bounded investigation (`scan --investigate`): a read-only Investigator proposes a verdict on the claims code cannot decide (H2) and the intent of undetermined outcomes (H1); code verifies every quote and decides, a human validates, and a run replays offline bit for bit. **No live model call was made to build or test it** (the [evaluation](docs/m3/evaluation.md) replays a scripted Investigator). Everything else below (remediation plans, optimization opportunities) is **intended**, not implemented. The throwaway [S0 spike](prototypes/langgraph-spike/README.md) validated LangGraph on synthetic data and stays isolated from M1 (outcome: all six experiments passed, with constraints; the framework decision is the owner's: [results](prototypes/langgraph-spike/docs/results.md), [ADR-0005](docs/adr/0005-langgraph-for-investigation-workflows-only.md), still Proposed). All ADRs except [ADR-0021](docs/adr/0021-maturity-review-drafting.md), including [ADR-0011](docs/adr/0011-m1-outcome-contracts-and-reproducible-reports.md) and [ADR-0012](docs/adr/0012-static-report-dashboard.md) written for M1 and [ADR-0013](docs/adr/0013-m2-pr-impact-contracts.md) written for M2, are Proposed.
+> **Status: M1, M2 and M3 implemented, M4–M5 design only, M6 first increment implemented.** [M1](docs/m1/README.md) is a working, read-only, deterministic scan of six public repositories: declared relationships, six policies (P1–P6), pinned evidence, Markdown and JSON reports, a local SQLite run store, no LLM. [M2](docs/m2/README.md) adds the impact analysis of one pull request: which other repositories it can break, falsify or outdate, and whether it introduces, leaves untouched or resolves each finding (read-only, deterministic, no GitHub write). [M3](docs/m3/README.md) adds an opt-in bounded investigation (`scan --investigate`): a read-only Investigator proposes a verdict on the claims code cannot decide (H2) and the intent of undetermined outcomes (H1); code verifies every quote and decides, a human validates, and a run replays offline bit for bit. **No live model call was made to build or test it** (the [evaluation](docs/m3/evaluation.md) replays a scripted Investigator). [M6](docs/m6/README.md) adds an opt-in `draft-reviews` command that drafts architecture reviews of a declared portfolio for a human to approve (no live model call was made either). Everything else below (remediation plans, optimization opportunities) is **intended**, not implemented. The throwaway [S0 spike](prototypes/langgraph-spike/README.md) validated LangGraph on synthetic data and stays isolated from M1 (outcome: all six experiments passed, with constraints; the framework decision is the owner's: [results](prototypes/langgraph-spike/docs/results.md), [ADR-0005](docs/adr/0005-langgraph-for-investigation-workflows-only.md), still Proposed). All ADRs except [ADR-0021](docs/adr/0021-maturity-review-drafting.md), including [ADR-0011](docs/adr/0011-m1-outcome-contracts-and-reproducible-reports.md) and [ADR-0012](docs/adr/0012-static-report-dashboard.md) written for M1 and [ADR-0013](docs/adr/0013-m2-pr-impact-contracts.md) written for M2, are Proposed.
 
 ## The problem
 
@@ -59,7 +59,7 @@ The table states the **intent**; the *Implemented* column says what exists today
 | Remediation plans | Ordered steps per repository with a prevention step; ADR conflicts reported as checked, candidate or not examined, and an unresolved conflict blocks approval; approved by a human, never merged by the system | Not implemented (M4). Findings carry fix sites and an investigation list |
 | Optimization opportunities | Improvements that are not violations (propagate a proven guardrail, consolidate a genuinely shared contract, remove duplicated maintenance), each with pinned benefit evidence, cost, risk and the coupling it creates, decided by a human; never "make it uniform" | Not implemented (M5) |
 
-**Not a code reviewer.** A reviewer reads one diff in one repository. This system reads the relationships between repositories and asks whether a claim on one side is still true on the other. It does not lint, test, or review code quality, and it does not enforce identical conventions where nothing depends on them.
+**Not a code reviewer** (one bounded exception: [M6](docs/m6/README.md) drafts a declared criterion). A reviewer reads one diff in one repository. This system reads the relationships between repositories and asks whether a claim on one side is still true on the other. It does not lint, test, or review code quality, and it does not enforce identical conventions where nothing depends on them.
 
 **Coherence is not uniformity.** The baseline also records divergences that must **not** be reported: ADR naming formats that differ across repositories with no consumer, `new-adr` procedures duplicated in five repositories because an accepted ADR says skills belong to each repository, a settings file that differs from a toolbox ADR's literal text for a documented reason.
 
@@ -70,7 +70,7 @@ flowchart LR
     repos[("GitHub repositories<br/>read-only, pinned SHAs")] --> col["Collector"]
     decl["Declarations (Git)<br/>relationships · contracts ·<br/>policies · exceptions"] --> grf["Relationship graph"]
     col --> grf --> eng["Policy engine<br/>deterministic checks"]
-    eng -- "undecidable candidates (M3)" --> inv["Investigator (M3)<br/>bounded LLM, read-only"]
+    eng -- "undecidable candidates (M3)" --> inv["Investigator (M3; M6 drafting)<br/>bounded LLM, read-only"]
     inv -- "claims + quotes" --> eng
     grf --> imp["Impact analyzer"]
     eng --> imp
@@ -117,7 +117,7 @@ Grounded in the [baseline](docs/research/ecosystem-baseline.md). The first four 
 | M3 Bounded investigation | LangGraph-backed Investigator, quote verification, claim validation, human interrupts | **Implemented, in review**: [docs](docs/m3/README.md), offline evaluation green on recorded responses ([results](docs/m3/evaluation.md)); no live model call was made |
 | M4 Remediation plans | Ordered plans, three-tier ADR compatibility, regression detection | Not started |
 | M5 Optimization opportunities | Opportunity lifecycle, benefit/cost/risk assessment, human decision | Not started |
-| M6 Maturity review drafting | Draft portfolio maturity reviews for human approval; first increment: architecture review ([ADR-0021](docs/adr/0021-maturity-review-drafting.md), Accepted) | Not started |
+| M6 Maturity review drafting | Draft portfolio maturity reviews for human approval; first increment: architecture review ([ADR-0021](docs/adr/0021-maturity-review-drafting.md), Accepted) | **First increment implemented**: [docs](docs/m6/README.md), offline tests on scripted answers; no live model call was made |
 
 Deferred, each behind its own ADR: PR comments, coordinated issues and PRs, automatic relationship discovery, longitudinal metrics. See [MVP](docs/mvp.md).
 
@@ -137,6 +137,7 @@ Deferred, each behind its own ADR: PR comments, coordinated issues and PRs, auto
 | [Report dashboard](docs/m1/dashboard.md) | Static, read-only viewer for the reports (Overview, Reports, Report detail) and its GitHub Pages deployment |
 | [M2](docs/m2/README.md) | What is implemented for PR analysis: usage, impact model, report format, evaluation, limitations |
 | [M3](docs/m3/README.md) | What is implemented for the bounded investigation: usage, report format, budgets, evaluation, limitations |
+| [M6](docs/m6/README.md) | Review drafting: usage, approval, what code decides, budgets, limitations |
 | [ADRs](docs/adr/README.md) | Twenty-one decisions, one accepted |
 | [Claude Code](docs/claude-code.md) | `ai-dev-tools` toolbox, repository rules (`CLAUDE.md`) and skills |
 

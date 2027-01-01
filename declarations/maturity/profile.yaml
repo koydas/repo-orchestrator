@@ -1,0 +1,57 @@
+# M6 review drafting (ADR-0021). Read only by `draft-reviews`; `scan` and `analyze-pr` never load this directory.
+# `documents` and `implementation` are path globs that let code, not the model, say what a quote proves: a documented
+# requirement (level 1) or the implementation of it (level 2). A path matching both counts as documentation.
+# `workflows` are the CI files whose latest run at the reviewed revision must all have succeeded for level 3; a human
+# still confirms what they exercise. The portfolio is `profiles/koydas.json` of engineering-maturity.
+version: 1
+criteria:
+  - id: architecture-review
+    question: >-
+      Review the implementation against the boundaries, failure modes and trade-offs that this repository declares. Which
+      requirement does it document, which implementation enforces it, and which behaviour would a test have to exercise?
+repositories:
+  - id: adl
+    slug: koydas/autonomous-dev-loop
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["scripts/*.mjs", "scripts/lib/**/*.mjs"]
+    workflows: [test.yml]
+  - id: tc
+    slug: koydas/task-coordinator
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["src/**/*.py"]
+    workflows: [ci.yml]
+  - id: orchestrator
+    slug: koydas/repo-orchestrator
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["src/**/*.py"]
+    workflows: [m1.yml]
+  - id: adt
+    slug: koydas/ai-dev-tools
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["scripts/**/*.mjs", "hooks/**/*.json"]
+    workflows: [ci.yml]
+  - id: bench
+    slug: koydas/harness-bench
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["src/**/*.mjs", "bin/*"]
+    workflows: [ci.yml]
+  - id: ap
+    slug: koydas/agent-patterns
+    documents: [README.md, "docs/**/*.md", "patterns/*/README.md"]
+    implementation: ["patterns/**/*.mjs", "site/src/**/*.ts"]
+    workflows: [pages.yml]
+  - id: sync-engine
+    slug: koydas/sync-engine
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["src/**/*.py"]
+    workflows: [ci.yml]
+  - id: fullstack-pilot
+    slug: koydas/fullstack-pilot
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["client/src/**/*.js", "client/src/**/*.jsx", "services/**/*.js", "services/**/*.cs", ".devops/**/*.js", ".devops/**/*.sh"]
+    workflows: [db-upgrade-tests.yml, smoke-tests.yml]
+  - id: homelab
+    slug: koydas/gitops-homelab
+    documents: [README.md, "docs/**/*.md"]
+    implementation: ["apps/**/*.yaml", "bootstrap/*"]
+    workflows: [validate.yml]

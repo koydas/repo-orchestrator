@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import tempfile
@@ -10,7 +11,19 @@ from typing import cast
 
 from ..models import Cause
 from .pr import PullRequest, PullRequestSource, fixture_json, parse_fixture, record_name
-from .source import SHA_RE, SnapshotSource, SourceError, Tree, TreeEntry, git_blob_sha, safe_relative_path
+from .source import (
+    SHA_RE,
+    WORKFLOW_RE,
+    SnapshotSource,
+    SourceError,
+    Tree,
+    TreeEntry,
+    WorkflowRun,
+    git_blob_sha,
+    safe_relative_path,
+)
+
+_NO_WORKFLOW = {"missing_workflow": True}  # the recorded answer for a workflow the repository does not have
 
 
 class CachingSource:
@@ -82,6 +95,37 @@ class CachingSource:
                 Cause.INTEGRITY, f"{recorded[0].name} records head {pr.head_sha[:12]}, base {pr.base_sha[:12]}"
             )
         return pr
+
+    # -- CI runs (M6) ----------------------------------------------------------------------------------
+    def workflow_runs(self, slug: str, workflow: str, sha: str) -> tuple[WorkflowRun, ...]:
+        """Online: always asks the inner source (runs are mutable) and records the answer, including that the workflow
+        does not exist. Offline: the record."""
+        if not WORKFLOW_RE.match(workflow):
+            raise SourceError(Cause.FETCH_FAILED, f"unsafe workflow name {workflow!r}")
+        path = self._dir(slug, sha) / "runs" / f"{workflow}.json"
+        if self._inner is None:
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+                if record == _NO_WORKFLOW:
+                    raise SourceError(Cause.NOT_FOUND, f"recorded: {slug} has no workflow {workflow}")
+                return tuple(WorkflowRun(**r) for r in record)
+            except (OSError, ValueError, TypeError) as exc:
+                raise SourceError(
+                    Cause.NOT_CACHED, f"offline: no recorded runs of {workflow} for {slug}@{sha}"
+                ) from exc
+        if not hasattr(self._inner, "workflow_runs"):
+            raise SourceError(Cause.FETCH_FAILED, "the underlying source cannot read workflow runs")
+        try:
+            runs: tuple[WorkflowRun, ...] = self._inner.workflow_runs(slug, workflow, sha)
+        except SourceError as exc:
+            if exc.kind == Cause.NOT_FOUND:  # an observed absence; any other failure records nothing
+                self._record_runs(path, _NO_WORKFLOW)
+            raise
+        self._record_runs(path, [dataclasses.asdict(r) for r in runs])
+        return runs
+
+    def _record_runs(self, path: Path, record: object) -> None:
+        self._atomic_write(path, (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
     def tree(self, slug: str, sha: str) -> Tree:
         path = self._dir(slug, sha) / "tree.json"
