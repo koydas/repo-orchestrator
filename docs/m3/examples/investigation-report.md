@@ -1,6 +1,6 @@
 # Cross-repository coherence report
 
-`repo-orchestrator` 0.1.0 · scope adl, adt, ap, chat, homelab, profile · as of 2026-11-02 · run **complete** · result digest `1d18cced413014c5`
+`repo-orchestrator` 0.1.0 · scope adl, adt, ap, chat, homelab, profile · as of 2026-11-02 · run **complete** · result digest `890048cca06b2bbc`
 
 ## Summary
 
@@ -259,7 +259,7 @@ Declarations digest `01ca03f47401aa24`. Everything above is a function of the pi
 
 ## Bounded investigation (M3, reasoning-assisted)
 
-Policy P7 v1.0.0 · model `claude-sonnet-5-5` · prompt `c5-1` · run `02fa9d0a1f7a1d2f` · investigation **awaiting_validation** · recorded-response digest `2b95ab0c49f020a0` · deterministic digest `48b8d80560cb88d4`
+Policy P7 v1.0.0 · model `claude-sonnet-5-5` · prompt `c5-2` · run `34ea45abe41bc144` · investigation **awaiting_validation** · recorded-response digest `b232afe64c577d60` · deterministic digest `48b8d80560cb88d4`
 
 The Investigator proposes; code verifies every quote and decides. A verified quote never confirms a claim: `confirmed` needs a check or a human. Cost and tokens are in the JSON `execution` part.
 

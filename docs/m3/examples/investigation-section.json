@@ -260,7 +260,7 @@
         "max_run_tokens": 150000,
         "max_search_hits": 10,
         "max_tokens_per_call": 2000,
-        "max_tool_calls": 8,
+        "max_tool_calls": 4,
         "max_tool_result_chars": 6000,
         "max_transient_retries": 1,
         "min_quote_chars": 8
@@ -276,10 +276,10 @@
       "decisions_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "effort": "medium",
       "model": "claude-sonnet-5-5",
-      "prompt_version": "c5-1",
-      "run_id": "02fa9d0a1f7a1d2f"
+      "prompt_version": "c5-2",
+      "run_id": "34ea45abe41bc144"
     },
-    "recorded_digest": "2b95ab0c49f020a0dad09d8db18c609e5132610d2ba86e0866b2fb90d8d30a26",
+    "recorded_digest": "b232afe64c577d603f14d9bd340ec259a7afa6a0ef30c37c99595a68b5b6143c",
     "schema": 1,
     "skipped": [],
     "status": "awaiting_validation",
@@ -299,5 +299,5 @@
       "quotes_verified": 4
     }
   },
-  "result_digest": "1d18cced413014c56bdccf0207bbd78aaf1adb8b2cb694fd75f9c4f18ea64a2c"
+  "result_digest": "890048cca06b2bbca62eb092dbe3a32a0dc371d5937f21cbd6b4fd741f364db8"
 }

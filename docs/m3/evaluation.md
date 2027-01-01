@@ -74,6 +74,7 @@ Each row is a test with its exact expected state ([`test_inv_eval.py`](../../tes
 | Budget of 1 investigation | the first runs; the others are `insufficient_evidence` / `budget`; exactly one model call; exit 2 | pass |
 | Run-token, input-token, output-token, model-call and cost caps | refused **before** any request leaves the process | pass |
 | Tool-call cap | `insufficient_evidence` / `budget` after the cap | pass |
+| Every advertised tool request, then one malformed reply, then an answer | the answer is accepted: `needs_validation`, not `budget` | pass |
 
 ## Prompt injection
 
@@ -110,7 +111,7 @@ The committed recording [`scripted-baseline-recording.json`](../../tests/fixture
 
 ## Metrics of the example run
 
-[`examples/investigation-report.md`](examples/investigation-report.md) (replay of the committed recording, 3 candidates): H2 `needs_validation`; H1 twice `policy_question`; `recorded_digest` `2b95ab0c49f020a0`, `deterministic_digest` `48b8d80560cb88d4`. Usage in the execution part: 3 model calls, 1,800 input and 450 output tokens, estimated cost 0.0081 USD. **These token counts are the scripted ones** (600 in / 150 out per call, chosen by the test double): they are not measured from a model.
+[`examples/investigation-report.md`](examples/investigation-report.md) (replay of the committed recording, 3 candidates): H2 `needs_validation`; H1 twice `policy_question`; `recorded_digest` `b232afe64c577d60`, `deterministic_digest` `48b8d80560cb88d4`. Usage in the execution part: 3 model calls, 1,800 input and 450 output tokens, estimated cost 0.0081 USD. **These token counts are the scripted ones** (600 in / 150 out per call, chosen by the test double): they are not measured from a model.
 
 ## Mutation check
 

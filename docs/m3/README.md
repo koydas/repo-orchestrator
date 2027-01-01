@@ -72,7 +72,7 @@ Enforced before every spend by a ledger in the store (not in the graph state, so
 | Limit | Value |
 |---|---|
 | investigations per run | 12 |
-| tool calls per investigation | 8 |
+| tool calls per investigation | 4 |
 | model calls per investigation | 6 |
 | input tokens per investigation | 24,000 |
 | output tokens per investigation | 4,000 |
@@ -81,6 +81,16 @@ Enforced before every spend by a ledger in the store (not in the graph state, so
 Also: 2.00 USD per run (estimated), 2,000 `max_tokens` per call, one retry for malformed output and one for a transient provider error. Model `claude-sonnet-5-5`, effort `medium`, no sampling parameters. The price table (Sonnet 5.5: 2.00 / 10.00 USD per million input / output tokens) is dated 2026-10-06 and must be re-verified: cost is `tokens x list price`, labelled an estimate.
 
 Over budget, the remaining candidates are `insufficient_evidence` with cause `budget`, named in the report; nothing is silently dropped.
+
+The tool limit is the one limit the prompt states, so it fits inside the model-call limit: 4 tool requests, one answer and one malformed-output retry make 6 calls. A retry after a transient provider error also counts as a model call, so an investigation that uses all 4 tool requests and needs **both** retries still ends in `budget`.
+
+### Fixed defect: more tool requests advertised than could be answered
+
+- **Symptom:** a model that used the tool requests it was offered ended `insufficient_evidence` / `budget`, `budget exhausted (llm_calls)`.
+- **Cause:** the prompt advertised `max_tool_calls` (8) while `max_llm_calls` was 6, which leaves at most 5 tool requests before an answer, 4 with a retry. Found by reading the constants, not in a live run.
+- **Reproduction:** `test_a_model_that_uses_every_advertised_tool_request_can_still_answer_after_one_repair` in [`test_inv_eval.py`](../../tests/test_inv_eval.py): a scripted model makes every advertised request, sends one malformed reply, then answers. Before the fix it failed with `budget exhausted (llm_calls)`.
+- **Fix and expected behaviour:** `max_tool_calls` is 4, so that sequence ends with the answer being verified. The model-call, token and cost caps are unchanged, so the fix allows no additional spend. The prompt changed, so the prompt version is `c5-2` and recordings made with `c5-1` give `replay_miss`.
+- **Verification:** `pytest tests/test_inv_eval.py -k advertised`.
 
 ## Failure handling
 

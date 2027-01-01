@@ -4,12 +4,14 @@ fixtures. Every case states its exact expected state. No network, no key, no liv
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 import pytest
 
 from repo_orchestrator.collector.overlay import replace_text
 from repo_orchestrator.investigation.budgets import Budget
+from repo_orchestrator.investigation.prompt import SYSTEM_PROMPT
 from repo_orchestrator.investigation.provider import ProviderError, Recording
 from repo_orchestrator.investigation.report import exit_code
 from repo_orchestrator.models import Status
@@ -293,6 +295,21 @@ def test_a_tool_loop_is_bounded_by_the_tool_call_budget(tmp_path):
     r = row(inv, H2)
     assert r["state"] == "insufficient_evidence" and r["cause"] == "budget" and "tool_calls" in r["reason"]
     assert prov.per_subject[H2] == 3 and inv.execution["usage"]["tool_calls"] >= 2
+
+
+def test_a_model_that_uses_every_advertised_tool_request_can_still_answer_after_one_repair(tmp_path):
+    advertised = int(re.search(r"Tool request \(at most (\d+)\)", SYSTEM_PROMPT)[1])
+
+    def fn(n):
+        if n <= advertised:
+            return tool("read", repo="ap", path="README.md", start=n, end=n)
+        return "this is not json" if n == advertised + 1 else final("divergent", "c", h2_quotes())
+
+    prov = Scripted(by_subject({H2: fn}, default=final("cannot_determine", "x", h2_quotes())))
+    inv, _ = baseline_run(tmp_path, prov)
+    r = row(inv, H2)
+    assert (r["state"], r["cause"]) == ("needs_validation", None), r["reason"]
+    assert prov.per_subject[H2] == advertised + 2
 
 
 def test_the_tool_loop_feeds_pinned_fenced_data_back_and_the_final_answer_is_still_verified(tmp_path):
